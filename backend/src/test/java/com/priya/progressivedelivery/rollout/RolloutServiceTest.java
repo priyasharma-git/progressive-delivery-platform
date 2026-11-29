@@ -3,6 +3,7 @@ package com.priya.progressivedelivery.rollout;
 import com.priya.progressivedelivery.application.ApplicationResponse;
 import com.priya.progressivedelivery.application.ApplicationService;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
+import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -41,6 +42,8 @@ class RolloutServiceTest {
                 List.of(new CanaryStepRequest(50, 20), new CanaryStepRequest(100, 20)));
         var manifest = new GenericKubernetesResource();
         var created = new GenericKubernetesResource();
+        created.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
         when(applications.findById(id)).thenReturn(application);
         when(factory.create("payments", "staging", "payments-api", request)).thenReturn(manifest);
         when(argo.create("staging", manifest)).thenReturn(created);

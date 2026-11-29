@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: progressive-delivery
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: progressive-delivery-control-plane
+  namespace: progressive-delivery
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: progressive-delivery-control-plane
+  namespace: staging
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["rollouts"]
+    verbs: ["get", "list", "watch", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: progressive-delivery-control-plane
+  namespace: staging
+subjects:
+  - kind: ServiceAccount
+    name: progressive-delivery-control-plane
+    namespace: progressive-delivery
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: progressive-delivery-control-plane

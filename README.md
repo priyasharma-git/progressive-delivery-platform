@@ -1,86 +1,55 @@
 # Progressive Delivery Control Plane
 
-A small control plane for configuring and operating progressive deployments through **Argo Rollouts**.
+A lightweight control plane for configuring and inspecting progressive deployments through **Argo Rollouts**. Argo owns rollout execution; this service registers applications, validates canary plans, creates Rollout custom resources, and reads live status from Kubernetes.
 
-The platform deliberately delegates rollout orchestration, replica management, and traffic progression to Argo Rollouts. This service provides an application-facing API, stores desired configuration and audit history, and exposes operator actions. Kubernetes/Argo remains the source of truth for live rollout status.
+## Current capabilities
 
-## Current status
-
-**Milestone 1 — Application registry (in progress)**
-
-- [x] Spring Boot backend foundation
-- [x] PostgreSQL persistence
-- [x] Register and retrieve applications
-- [x] Request validation and consistent API errors
-- [x] Unit tests for application service
-- [ ] Kubernetes client adapter
-- [ ] Create and inspect Argo Rollout resources
-- [ ] Canary strategy configuration
+- [x] Spring Boot application registry backed by PostgreSQL
+- [x] Application registration, listing, and retrieval
+- [x] Kubernetes API integration through Fabric8
+- [x] Create Argo Rollout custom resources from canary plans
+- [x] Read live rollout status from Kubernetes
+- [x] Validate canary weights and pause durations
 - [ ] Promote, pause, and abort actions
-- [ ] Rollout event/audit history
+- [ ] Persist rollout configuration and operator audit events
 - [ ] React operator UI
+- [ ] Kind-based end-to-end walkthrough
 
-## Architecture direction
+## Architecture
 
 ```text
-Operator UI / API client
+Operator / API client
         |
         v
-Spring Boot control plane ------ PostgreSQL
+Spring Boot control plane -------- PostgreSQL
         |
+        | Fabric8 Kubernetes client
         v
 Kubernetes API
         |
         v
-Argo Rollouts controller ------ metrics provider (later)
+Argo Rollouts controller
         |
         v
-Application workloads
+Application ReplicaSets / Pods
 ```
 
-**Ownership boundaries**
-
-- PostgreSQL stores registered applications, rollout configuration, and operator/audit history.
-- Argo Rollouts owns the execution and progression of a rollout.
-- Kubernetes/Argo status is authoritative for runtime state; the control plane must not invent or independently advance it.
-- The control plane will issue explicit promote, pause, and abort commands and report asynchronous status.
-
-## Repository layout
-
-```text
-backend/
-  src/main/java/com/priya/progressivedelivery/
-    application/       # Application registration API and persistence
-    common/            # API errors and exception mapping
-  src/test/
-docker-compose.yml     # Local PostgreSQL
-```
+PostgreSQL stores registered application metadata and later desired configuration/audit history. Argo Rollouts owns execution. Kubernetes/Argo status is authoritative for runtime state. The initial canary uses replica-based steps; it does not yet configure traffic splitting or metric analysis.
 
 ## Run locally
 
-Requirements: Java 21, Maven 3.9+, and Docker Compose.
-
-Start PostgreSQL:
+Requirements: Java 21, Maven 3.9+, Docker Compose, kubectl, and a configured Kubernetes cluster.
 
 ```bash
 docker compose up -d postgres
-```
-
-Run the backend:
-
-```bash
+kubectl apply -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+kubectl create namespace staging
 cd backend
+mvn test
 mvn spring-boot:run
 ```
 
-The API listens on `http://localhost:8080`.
-
-Run tests:
-
-```bash
-cd backend
-mvn test
-```
+Fabric8 uses local kubeconfig credentials, or the pod service account when deployed in Kubernetes. For in-cluster use, apply `deploy/rbac/control-plane.yaml`; adjust its target namespace and add least-privilege Roles/RoleBindings for each namespace where Rollouts are managed. The current RBAC example is scoped to `staging`.
 
 ## API
 
@@ -96,23 +65,33 @@ mvn test
 }
 ```
 
-Returns `201 Created` with the persisted application, including its generated UUID.
+### Create a canary Rollout
 
-Names and namespaces are validated as lowercase Kubernetes DNS labels. An application name must be unique within its namespace.
+`POST /api/v1/applications/{applicationId}/rollout`
 
-### List applications
+```json
+{
+  "image": "nginx:1.27",
+  "replicas": 4,
+  "steps": [
+    { "weight": 20, "pauseSeconds": 30 },
+    { "weight": 50, "pauseSeconds": 60 },
+    { "weight": 100, "pauseSeconds": 30 }
+  ]
+}
+```
 
-`GET /api/v1/applications`
+Weights must be strictly increasing and the final step must reach 100%. The created Rollout uses the registered application's namespace and target deployment name. Existing Rollouts are not overwritten.
 
-### Get an application
+### Read current status
 
-`GET /api/v1/applications/{id}`
+`GET /api/v1/applications/{applicationId}/rollout`
 
-Validation failures return `400`, duplicate registrations return `409`, and unknown application IDs return `404`.
+The response exposes Argo's phase, message, and status map. Status may initially be empty while the controller reconciles the resource; rollout progression is asynchronous.
 
-## Design decisions
+## Important boundaries
 
-1. **Start with one deployment target per registered application.** This keeps the first integration slice small.
-2. **Use PostgreSQL for durable configuration, not live rollout state.** Runtime state will be read from Kubernetes.
-3. **Keep Kubernetes integration behind an adapter.** Application registration should not depend on a reachable cluster.
-4. **Start with canary only.** Blue-green and automated metric analysis are intentionally out of the first milestone.
+- This is a control-plane wrapper, not a custom rollout controller.
+- Runtime state is read from Kubernetes, not copied into PostgreSQL.
+- No custom traffic router or metric analysis is included in this first slice.
+- Canary only; blue-green is intentionally out of scope for now.

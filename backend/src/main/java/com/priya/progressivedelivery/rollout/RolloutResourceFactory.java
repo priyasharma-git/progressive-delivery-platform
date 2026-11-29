@@ -4,6 +4,7 @@ import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
 import io.fabric8.kubernetes.api.model.ObjectMetaBuilder;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,10 +13,12 @@ import java.util.Map;
 public class RolloutResourceFactory {
     public GenericKubernetesResource create(String name, String namespace, String appLabel,
                                             CreateRolloutRequest request) {
-        List<Map<String, Object>> steps = request.steps().stream().map(step -> Map.<String, Object>of(
-                "setWeight", step.weight(),
-                "pause", Map.of("duration", step.pauseSeconds() + "s")
-        )).toList();
+        // Argo Rollouts models each setWeight and pause as a separate RolloutStep.
+        List<Map<String, Object>> steps = new ArrayList<>();
+        for (CanaryStepRequest step : request.steps()) {
+            steps.add(Map.of("setWeight", step.weight()));
+            steps.add(Map.of("pause", Map.of("duration", step.pauseSeconds() + "s")));
+        }
 
         Map<String, Object> container = Map.of(
                 "name", appLabel,

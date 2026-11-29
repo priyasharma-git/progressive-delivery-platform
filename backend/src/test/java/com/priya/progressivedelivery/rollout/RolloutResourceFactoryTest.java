@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class RolloutResourceFactoryTest {
     @SuppressWarnings("unchecked")
     @Test
-    void buildsArgoRolloutManifestFromCanarySteps() {
+    void buildsArgoRolloutManifestWithSeparateWeightAndPauseSteps() {
         var request = new CreateRolloutRequest("nginx:1.27", 3, List.of(
                 new CanaryStepRequest(20, 30),
                 new CanaryStepRequest(50, 60),
@@ -26,8 +26,9 @@ class RolloutResourceFactoryTest {
         Map<String, Object> strategy = (Map<String, Object>) spec.get("strategy");
         Map<String, Object> canary = (Map<String, Object>) strategy.get("canary");
         List<Map<String, Object>> steps = (List<Map<String, Object>>) canary.get("steps");
-        assertEquals(3, steps.size());
+        assertEquals(6, steps.size());
         assertEquals(20, steps.get(0).get("setWeight"));
-        assertEquals("30s", ((Map<String, Object>) steps.get(0).get("pause")).get("duration"));
+        assertEquals("30s", ((Map<String, Object>) steps.get(1).get("pause")).get("duration"));
+        assertEquals(100, steps.get(4).get("setWeight"));
     }
 }

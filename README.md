@@ -42,6 +42,7 @@ Requirements: Java 21, Maven 3.9+, Docker Compose, kubectl, and a configured Kub
 
 ```bash
 docker compose up -d postgres
+kubectl create namespace argo-rollouts
 kubectl apply -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
 kubectl create namespace staging
 cd backend

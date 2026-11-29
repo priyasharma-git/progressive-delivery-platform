@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: progressive-delivery-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: progressive_delivery
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    ports:
+      - "5432:5432"
+    volumes:
+      - progressive-delivery-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d progressive_delivery"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  progressive-delivery-postgres-data:

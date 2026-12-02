@@ -125,7 +125,7 @@ public class RolloutService {
 
     public java.util.Optional<RolloutConfigurationResponse> configuration(UUID applicationId) {
         applications.findById(applicationId);
-        return configurations.findById(applicationId).map(RolloutConfigurationResponse::from);
+        return configurations.findById(applicationId).map(RolloutConfigurationResponse::from).orElse(null);
     }
 
     private void saveConfiguration(UUID applicationId, CreateRolloutRequest request) {

@@ -9,6 +9,22 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class RolloutResourceFactoryTest {
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void buildsBlueGreenManifestWithManualPromotionAndActivePreviewServices() {
+        var request = new CreateRolloutRequest("demo:v2", 3, null, RolloutStrategy.BLUE_GREEN);
+        GenericKubernetesResource resource = new RolloutResourceFactory()
+                .create("payments", "staging", "payments-api", request);
+        Map<String, Object> spec = (Map<String, Object>) resource.getAdditionalProperties().get("spec");
+        Map<String, Object> strategy = (Map<String, Object>) spec.get("strategy");
+        Map<String, Object> blueGreen = (Map<String, Object>) strategy.get("blueGreen");
+        assertEquals("payments-active", blueGreen.get("activeService"));
+        assertEquals("payments-preview", blueGreen.get("previewService"));
+        assertEquals(Boolean.FALSE, blueGreen.get("autoPromotionEnabled"));
+        assertEquals(3, blueGreen.get("previewReplicaCount"));
+    }
+
     @SuppressWarnings("unchecked")
     @Test
     void buildsArgoRolloutManifestWithSeparateWeightAndPauseStepsAndTraefikRouting() {

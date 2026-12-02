@@ -1,98 +1,146 @@
 # Progressive Delivery Control Plane
 
-A lightweight control plane for configuring and inspecting progressive deployments through **Argo Rollouts**. Argo owns rollout execution; this service registers applications, validates canary plans, creates Rollout custom resources, and reads live status from Kubernetes.
+An operator-facing control plane for configuring and operating progressive deployments with **Argo Rollouts**. The backend is Java 21 / Spring Boot; the dashboard is React + TypeScript. Argo Rollouts remains the deployment engine: this project creates and updates Rollout custom resources, sends lifecycle commands, and reads live state from Kubernetes.
 
-## Current capabilities
+## Implemented
 
-- [x] Spring Boot application registry backed by PostgreSQL
-- [x] Application registration, listing, and retrieval
-- [x] Kubernetes API integration through Fabric8
-- [x] Create Argo Rollout custom resources from canary plans
-- [x] Read live rollout status from Kubernetes
-- [x] Validate canary weights and pause durations
-- [ ] Promote, pause, and abort actions
-- [ ] Persist rollout configuration and operator audit events
-- [ ] React operator UI
-- [ ] Kind-based end-to-end walkthrough
+### Backend
+- [x] PostgreSQL-backed application registry (register, list, retrieve)
+- [x] Fabric8 Kubernetes client integration
+- [x] Create and update Argo Rollout custom resources
+- [x] Read live rollout phase, message, status, replica counts and conditions
+- [x] Validate canary plans (increasing weights, final weight 100%, pause bounds)
+- [x] Pause and resume an in-progress rollout
+- [x] Promote one canary step, promote the full rollout, and abort to the stable revision
+- [x] Backend unit tests
+
+### Operator dashboard
+- [x] React + TypeScript + Vite
+- [x] Application registry and registration form
+- [x] Create and edit canary rollout plans
+- [x] Live rollout overview with five-second status refresh
+- [x] Pause, resume, promote, promote-full and abort controls
+- [ ] Browser-based end-to-end tests
 
 ## Architecture
 
 ```text
-Operator / API client
-        |
-        v
-Spring Boot control plane -------- PostgreSQL
-        |
-        | Fabric8 Kubernetes client
-        v
+React + TypeScript dashboard
+          |  /api (Vite development proxy)
+          v
+Spring Boot REST API  <------>  PostgreSQL
+          |
+          | Fabric8 Kubernetes client
+          v
 Kubernetes API
-        |
-        v
+          |
+          v
 Argo Rollouts controller
-        |
-        v
-Application ReplicaSets / Pods
+          |
+          v
+ReplicaSets / Pods
 ```
 
-PostgreSQL stores registered application metadata and later desired configuration/audit history. Argo Rollouts owns execution. Kubernetes/Argo status is authoritative for runtime state. The initial canary uses replica-based steps; it does not yet configure traffic splitting or metric analysis.
+PostgreSQL stores registered application metadata. Kubernetes and Argo Rollouts are authoritative for runtime state. The backend is a control-plane wrapper; it does not implement its own rollout controller.
 
 ## Run locally
 
-Requirements: Java 21, Maven 3.9+, Docker Compose, kubectl, and a configured Kubernetes cluster.
+Prerequisites: Java 21, Maven 3.9+, Node.js 20+, npm, Docker Compose, kubectl, Minikube (or another Kubernetes cluster), and Argo Rollouts installed in that cluster.
+
+### 1. Start PostgreSQL
+
+From the repository root:
 
 ```bash
 docker compose up -d postgres
+```
+
+The local Compose database defaults to database `progressive_delivery`, username `app`, password `app`, port `5432`. These are development-only credentials.
+
+### 2. Install Argo Rollouts
+
+Ensure kubectl points to the intended development cluster:
+
+```bash
 kubectl create namespace argo-rollouts
-kubectl apply -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
-kubectl create namespace staging
+kubectl apply --server-side -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+kubectl create namespace production
+```
+
+If namespaces already exist, Kubernetes may report that they are unchanged or already present. Locally, Fabric8 uses the current kubeconfig. In-cluster, it uses the pod service account. Review `deploy/rbac/control-plane.yaml` and grant least-privilege access in each managed namespace.
+
+### 3. Start the backend
+
+From the repository root:
+
+```bash
+source .use-java21.sh
 cd backend
-mvn test
+mvn clean verify
 mvn spring-boot:run
 ```
 
-Fabric8 uses local kubeconfig credentials, or the pod service account when deployed in Kubernetes. For in-cluster use, apply `deploy/rbac/control-plane.yaml`; adjust its target namespace and add least-privilege Roles/RoleBindings for each namespace where Rollouts are managed. The current RBAC example is scoped to `staging`.
+The API listens on `http://localhost:8080`.
 
-## API
+### 4. Start the dashboard
 
-### Register an application
+In a second terminal:
 
-`POST /api/v1/applications`
-
-```json
-{
-  "name": "payments-api",
-  "namespace": "staging",
-  "targetDeployment": "payments"
-}
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
-### Create a canary Rollout
+Open `http://localhost:5173`. Vite proxies `/api/*` to `http://localhost:8080`. Set `VITE_BACKEND_URL` to override the backend address.
 
-`POST /api/v1/applications/{applicationId}/rollout`
+## API overview
+
+All endpoints are rooted at `/api/v1`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/applications` | List registered applications |
+| POST | `/applications` | Register an application |
+| GET | `/applications/{id}` | Retrieve an application |
+| POST | `/applications/{id}/rollout` | Create a canary Rollout |
+| PUT | `/applications/{id}/rollout` | Update an existing Rollout plan |
+| GET | `/applications/{id}/rollout` | Read live rollout status |
+| POST | `/applications/{id}/rollout/pause` | Manually pause |
+| POST | `/applications/{id}/rollout/resume` | Resume manual pause |
+| POST | `/applications/{id}/rollout/promote` | Approve the current canary step |
+| POST | `/applications/{id}/rollout/promote/full` | Skip remaining canary steps |
+| POST | `/applications/{id}/rollout/abort` | Abort and return to stable revision |
+
+Example canary plan:
 
 ```json
 {
-  "image": "nginx:1.27",
-  "replicas": 4,
+  "image": "nginx:1.31-alpine",
+  "replicas": 2,
   "steps": [
-    { "weight": 20, "pauseSeconds": 30 },
+    { "weight": 25, "pauseSeconds": 30 },
     { "weight": 50, "pauseSeconds": 60 },
     { "weight": 100, "pauseSeconds": 30 }
   ]
 }
 ```
 
-Weights must be strictly increasing and the final step must reach 100%. The created Rollout uses the registered application's namespace and target deployment name. Existing Rollouts are not overwritten.
+Weights must be strictly increasing and the final step must be 100%. Pause durations must be between 1 and 3600 seconds. Rollout updates are asynchronous: the API acknowledges the resource update while Argo reconciles it afterwards.
 
-### Read current status
+## Current implementation boundaries
 
-`GET /api/v1/applications/{applicationId}/rollout`
+- Canary strategy only; blue-green is not implemented.
+- No traffic router, ingress/service-mesh integration, or metric analysis is configured. Canary weights are represented through replica scaling, not exact request-traffic percentages.
+- No authentication/authorization layer is included; run only in a trusted development environment.
+- Runtime state is read from Kubernetes and is not persisted as rollout history/audit events.
+- Argo Rollouts is responsible for rollout execution and reconciliation.
 
-The response exposes Argo's phase, message, and status map. Status may initially be empty while the controller reconciles the resource; rollout progression is asynchronous.
+## Project structure
 
-## Important boundaries
-
-- This is a control-plane wrapper, not a custom rollout controller.
-- Runtime state is read from Kubernetes, not copied into PostgreSQL.
-- No custom traffic router or metric analysis is included in this first slice.
-- Canary only; blue-green is intentionally out of scope for now.
+```text
+backend/    Spring Boot REST API, JPA registry, Fabric8 integration and tests
+frontend/   React + TypeScript operator dashboard
+deploy/     Kubernetes RBAC example
+docs/       Development log and implementation notes
+```

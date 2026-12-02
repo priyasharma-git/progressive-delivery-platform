@@ -47,7 +47,9 @@ public class RolloutResourceFactory {
         List<Map<String, Object>> steps = new ArrayList<>();
         for (CanaryStepRequest step : requestedSteps) {
             steps.add(Map.of("setWeight", step.weight()));
-            steps.add(Map.of("pause", Map.of("duration", step.pauseSeconds() + "s")));
+            steps.add(step.pauseSeconds() == 0
+                    ? Map.of("pause", Map.of())
+                    : Map.of("pause", Map.of("duration", step.pauseSeconds() + "s")));
         }
 
         Map<String, Object> canary = new LinkedHashMap<>();

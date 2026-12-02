@@ -33,6 +33,16 @@ public class RolloutController {
         return service.get(applicationId);
     }
 
+    @GetMapping("/history")
+    public java.util.List<RolloutHistoryResponse> history(@PathVariable UUID applicationId) {
+        return service.history(applicationId);
+    }
+
+    @GetMapping("/configuration")
+    public java.util.Optional<RolloutConfigurationResponse> configuration(@PathVariable UUID applicationId) {
+        return service.configuration(applicationId);
+    }
+
     @PostMapping("/pause")
     public RolloutResponse pause(@PathVariable UUID applicationId) {
         return service.pause(applicationId);

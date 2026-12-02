@@ -71,6 +71,8 @@ function App() {
       setRolloutMissing(false);
       const events = await api.getRolloutHistory(id);
       setHistory(events);
+      const savedPlan = await api.getRolloutConfiguration(id);
+      if (savedPlan) setPlan({ image: savedPlan.image, replicas: savedPlan.replicas, strategy: savedPlan.strategy, steps: savedPlan.steps.length ? savedPlan.steps : [{ weight: 25, pauseSeconds: 30 }, { weight: 50, pauseSeconds: 60 }, { weight: 100, pauseSeconds: 30 }] });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to load rollout';
       if (message.includes('404')) {

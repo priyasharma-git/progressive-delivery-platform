@@ -22,6 +22,12 @@ public class RolloutController {
         return service.create(applicationId, request);
     }
 
+    @PutMapping
+    public RolloutResponse update(@PathVariable UUID applicationId,
+                                  @Valid @RequestBody CreateRolloutRequest request) {
+        return service.update(applicationId, request);
+    }
+
     @GetMapping
     public RolloutResponse get(@PathVariable UUID applicationId) {
         return service.get(applicationId);

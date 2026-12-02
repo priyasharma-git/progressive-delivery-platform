@@ -5,6 +5,8 @@ import com.priya.progressivedelivery.application.ApplicationService;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -47,6 +49,34 @@ public class RolloutService {
         ApplicationResponse application = applications.findById(applicationId);
         return RolloutResponse.from(argo.get(
                 application.namespace(), application.targetDeployment()));
+    }
+
+    public RolloutResponse pause(UUID applicationId) {
+        return setPaused(applicationId, true);
+    }
+
+    public RolloutResponse resume(UUID applicationId) {
+        return setPaused(applicationId, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private RolloutResponse setPaused(UUID applicationId, boolean paused) {
+        ApplicationResponse application = applications.findById(applicationId);
+        GenericKubernetesResource rollout = argo.get(
+                application.namespace(), application.targetDeployment());
+
+        Object rawSpec = rollout.getAdditionalProperties().get("spec");
+        if (!(rawSpec instanceof Map<?, ?> existingSpec)) {
+            throw new RolloutIntegrationException(
+                    org.springframework.http.HttpStatus.BAD_GATEWAY,
+                    "The Argo Rollout resource does not contain a valid spec");
+        }
+
+        Map<String, Object> updatedSpec = new LinkedHashMap<>((Map<String, Object>) existingSpec);
+        updatedSpec.put("paused", paused);
+        rollout.setAdditionalProperty("spec", updatedSpec);
+
+        return RolloutResponse.from(argo.update(application.namespace(), rollout));
     }
 
     private void validateSteps(CreateRolloutRequest request) {

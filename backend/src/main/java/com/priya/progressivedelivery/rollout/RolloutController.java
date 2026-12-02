@@ -39,7 +39,7 @@ public class RolloutController {
     }
 
     @GetMapping("/configuration")
-    public java.util.Optional<RolloutConfigurationResponse> configuration(@PathVariable UUID applicationId) {
+    public RolloutConfigurationResponse configuration(@PathVariable UUID applicationId) {
         return service.configuration(applicationId);
     }
 

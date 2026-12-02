@@ -12,6 +12,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -52,6 +53,52 @@ class RolloutServiceTest {
         service.create(id, request);
 
         verify(argo).create("staging", manifest);
+    }
+
+    @Test
+    void pausesExistingRolloutWithoutReplacingItsOtherSpecFields() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var rollout = new GenericKubernetesResource();
+        rollout.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("42").build());
+        rollout.setAdditionalProperty("spec", new java.util.LinkedHashMap<>(Map.of(
+                "replicas", 2,
+                "strategy", Map.of("canary", Map.of("steps", List.of(Map.of("setWeight", 25))))
+        )));
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("staging", "payments")).thenReturn(rollout);
+        when(argo.update("staging", rollout)).thenReturn(rollout);
+
+        service.pause(id);
+
+        Map<?, ?> updatedSpec = (Map<?, ?>) rollout.getAdditionalProperties().get("spec");
+        assertSame(Boolean.TRUE, updatedSpec.get("paused"));
+        org.junit.jupiter.api.Assertions.assertEquals(2, updatedSpec.get("replicas"));
+        verify(argo).update("staging", rollout);
+    }
+
+    @Test
+    void resumesExistingRolloutByClearingPausedFlag() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var rollout = new GenericKubernetesResource();
+        rollout.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("42").build());
+        rollout.setAdditionalProperty("spec", new java.util.LinkedHashMap<>(Map.of(
+                "replicas", 2, "paused", true
+        )));
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("staging", "payments")).thenReturn(rollout);
+        when(argo.update("staging", rollout)).thenReturn(rollout);
+
+        service.resume(id);
+
+        Map<?, ?> updatedSpec = (Map<?, ?>) rollout.getAdditionalProperties().get("spec");
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.FALSE, updatedSpec.get("paused"));
+        verify(argo).update("staging", rollout);
     }
 
     @Test

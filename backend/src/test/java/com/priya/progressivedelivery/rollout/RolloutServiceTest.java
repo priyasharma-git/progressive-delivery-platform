@@ -102,6 +102,50 @@ class RolloutServiceTest {
     }
 
     @Test
+    void promotesByClearingPauseConditionsOnStatusSubresource() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var rollout = new GenericKubernetesResource();
+        rollout.setMetadata(new ObjectMetaBuilder().withName("payments").build());
+        var updated = new GenericKubernetesResource();
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.promote("staging", "payments", false)).thenReturn(updated);
+
+        service.promote(id);
+
+        verify(argo).promote("staging", "payments", false);
+    }
+
+    @Test
+    void fullyPromotesBySkippingRemainingSteps() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var updated = new GenericKubernetesResource();
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.promote("staging", "payments", true)).thenReturn(updated);
+
+        service.promoteFull(id);
+
+        verify(argo).promote("staging", "payments", true);
+    }
+
+    @Test
+    void abortsRolloutThroughStatusSubresource() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var updated = new GenericKubernetesResource();
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.abort("staging", "payments")).thenReturn(updated);
+
+        service.abort(id);
+
+        verify(argo).abort("staging", "payments");
+    }
+
+    @Test
     void updatesExistingRolloutAndPreservesItsKubernetesMetadata() {
         UUID id = UUID.randomUUID();
         var application = new ApplicationResponse(id, "payments-api", "staging",

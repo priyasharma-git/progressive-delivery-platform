@@ -123,7 +123,7 @@ public class RolloutService {
                 .map(RolloutHistoryResponse::from).toList();
     }
 
-    public java.util.Optional<RolloutConfigurationResponse> configuration(UUID applicationId) {
+    public RolloutConfigurationResponse configuration(UUID applicationId) {
         applications.findById(applicationId);
         return configurations.findById(applicationId).map(RolloutConfigurationResponse::from).orElse(null);
     }

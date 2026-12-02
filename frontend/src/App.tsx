@@ -152,6 +152,17 @@ function App() {
     }
   };
 
+  const openPlanForm = async () => {
+    if (!selected) return;
+    try {
+      const saved = await api.getRolloutConfiguration(selected.id);
+      if (saved) setPlan({ image: saved.image, replicas: saved.replicas, strategy: saved.strategy, steps: saved.steps.length ? saved.steps : [{ weight: 25, pauseSeconds: 30 }, { weight: 50, pauseSeconds: 60 }, { weight: 100, pauseSeconds: 30 }] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load saved rollout configuration');
+    }
+    setShowPlanForm(true);
+  };
+
   const runAction = async (action: 'pause' | 'resume' | 'promote' | 'promote/full' | 'abort') => {
     if (!selected) return;
     const labels = { pause: 'Pause', resume: 'Resume', promote: 'Promote', 'promote/full': 'Promote full', abort: 'Abort' };
@@ -233,11 +244,11 @@ function App() {
             <div className="panel rollout-panel">
               <div className="panel-heading"><div><h2>Rollout overview</h2><p>{selected ? `${selected.name} · ${selected.namespace}` : 'Select an application to inspect its rollout'}</p></div><button className="icon-button small" onClick={() => selectedId && loadRollout(selectedId)} title="Refresh rollout"><RefreshCw size={15} className={refreshing ? 'spin' : ''} /></button></div>
               {!selected ? <div className="empty-state compact"><div className="empty-icon"><GitBranch size={21} /></div><strong>Nothing selected</strong><p>Choose an application from the registry.</p></div> :
-                rolloutMissing ? <div className="empty-state compact"><div className="empty-icon"><Rocket size={21} /></div><strong>No rollout found</strong><p>This application is registered, but no Argo Rollout exists yet.</p><button className="primary-button" onClick={() => setShowPlanForm(true)}><Plus size={15} /> Create canary rollout</button></div> :
+                rolloutMissing ? <div className="empty-state compact"><div className="empty-icon"><Rocket size={21} /></div><strong>No rollout found</strong><p>This application is registered, but no Argo Rollout exists yet.</p><button className="primary-button" onClick={openPlanForm}><Plus size={15} /> Create rollout</button></div> :
                 !rollout ? <div className="empty-state compact"><LoaderCircle size={21} className="spin" /><strong>Loading rollout state</strong><p>Reading the current resource from Kubernetes.</p></div> :
                 <>
-                  <div className="rollout-identity"><div className="rollout-symbol"><GitBranch size={18} /></div><div><strong>{rollout.name}</strong><small><span className="mono">{rollout.namespace}</span> <span className="divider-dot">/</span> Argo Rollout</small></div><span className={`phase-pill ${phaseTone(phase)}`}><i />{phase}</span></div>
-                  <div className="progress-block"><div className="progress-label"><span>CANARY PROGRESSION</span><strong>{phase.toLowerCase() === 'healthy' ? '100' : currentStep} <small>{phase.toLowerCase() === 'healthy' ? '%' : `/ ${stepCount} steps`}</small></strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div><div className="progress-foot"><span>Revision <b>{textValue(status.currentPodHash)}</b></span><span>Stable <b>{textValue(status.stableRS)}</b></span></div></div>
+                  <div className="rollout-identity"><div className="rollout-symbol"><GitBranch size={18} /></div><div><strong>{rollout.name}</strong><small><span className="mono">{rollout.namespace}</span> <span className="divider-dot">/</span> Argo Rollout <span className="divider-dot">/</span> {plan.strategy === 'BLUE_GREEN' ? 'Blue-green' : 'Canary'}</small></div><span className={`phase-pill ${phaseTone(phase)}`}><i />{phase}</span></div>
+                  <div className="progress-block"><div className="progress-label"><span>ROLLOUT PROGRESSION</span><strong>{phase.toLowerCase() === 'healthy' ? '100' : currentStep} <small>{phase.toLowerCase() === 'healthy' ? '%' : `/ ${stepCount} steps`}</small></strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div><div className="progress-foot"><span>Revision <b>{textValue(status.currentPodHash)}</b></span><span>Stable <b>{textValue(status.stableRS)}</b></span></div></div>
                   <div className="replica-grid"><div><small>DESIRED</small><strong>{replicas}</strong></div><div><small>READY</small><strong>{ready}</strong></div><div><small>UPDATED</small><strong>{updated}</strong></div></div>
                   <div className="rollout-message"><div className="message-icon"><Activity size={15} /></div><div><small>CONTROLLER MESSAGE</small><p>{rollout.message || 'Waiting for Argo Rollouts to report a message.'}</p></div></div>
                   <div className="rollout-actions"><div className="action-label">ROLLOUT CONTROLS</div><div className="action-grid"><button className="secondary-button" disabled={!!busy} onClick={() => runAction('pause')}><span>Ⅱ</span> Pause</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('resume')}><ArrowUpRight size={15} /> Resume</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote')}><ArrowUpRight size={15} /> Promote step</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote/full')}><Rocket size={15} /> Promote full</button><button className="danger-button" disabled={!!busy} onClick={() => runAction('abort')}><X size={15} /> Abort rollout</button><button className="secondary-button" disabled={!!busy} onClick={() => setShowPlanForm(true)}><GitBranch size={15} /> Edit plan</button></div>{busy && <div className="busy-note"><LoaderCircle size={13} className="spin" /> Sending {busy.replace('/', ' ')} command…</div>}</div>

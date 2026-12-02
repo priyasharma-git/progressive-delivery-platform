@@ -4,7 +4,7 @@ import {
   CircleHelp, Cloud, Command, GitBranch, Layers3, LoaderCircle, Plus,
   RefreshCw, Rocket, Server, ShieldCheck, Terminal, X
 } from 'lucide-react';
-import { api, type Application, type Rollout, type RolloutPlan } from './api';
+import { api, type Application, type Rollout, type RolloutPlan, type RolloutHistoryEntry } from './api';
 
 const phaseTone = (phase?: string | null) => {
   const value = (phase || 'unknown').toLowerCase();
@@ -21,6 +21,7 @@ function App() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [rollout, setRollout] = useState<Rollout | null>(null);
+  const [history, setHistory] = useState<RolloutHistoryEntry[]>([]);
   const [rolloutMissing, setRolloutMissing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -68,10 +69,13 @@ function App() {
       const data = await api.getRollout(id);
       setRollout(data);
       setRolloutMissing(false);
+      const events = await api.getRolloutHistory(id);
+      setHistory(events);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to load rollout';
       if (message.includes('404')) {
         setRollout(null);
+        setHistory([]);
         setRolloutMissing(true);
       } else {
         setError(message);
@@ -139,7 +143,7 @@ function App() {
       setRollout(saved);
       setRolloutMissing(false);
       setShowPlanForm(false);
-      setNotice(rolloutMissing ? 'Canary rollout created' : 'Rollout configuration updated');
+      setNotice(rolloutMissing ? 'Rollout created' : 'Rollout configuration updated');
       await loadRollout(selected.id, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save rollout plan');
@@ -240,6 +244,12 @@ function App() {
                   <div className="conditions-section"><div className="action-label">LATEST CONDITIONS <span>{conditions.length}</span></div>{conditions.length === 0 ? <p className="no-conditions">No conditions reported yet.</p> : conditions.slice(-3).reverse().map((condition, index) => <div className="condition-row" key={String(condition.type || index)}><span className={String(condition.status) === 'True' ? 'condition-check good' : 'condition-check'}>{String(condition.status) === 'True' ? <Check size={11} /> : <AlertCircle size={11} />}</span><div><strong>{textValue(condition.type)}</strong><small>{textValue(condition.reason)} · {textValue(condition.message)}</small></div><time>{String(condition.status || '—')}</time></div>)}</div>
                 </>}
             </div>
+          </section>
+
+          <section className="panel history-panel">
+            <div className="panel-heading"><div><h2>Rollout history</h2><p>Persisted control-plane actions for the selected application</p></div><span className="subtle-count">{history.length} EVENTS</span></div>
+            {!selected ? <p className="no-conditions">Select an application to view its history.</p> : history.length === 0 ? <p className="no-conditions">No recorded rollout actions yet.</p> :
+              <div className="conditions-section">{history.map((entry) => <div className="condition-row" key={entry.id}><span className="condition-check good"><Activity size={11} /></span><div><strong>{entry.action} · {entry.phase || 'submitted'}</strong><small>{entry.message || entry.rolloutName + ' / ' + entry.namespace}</small></div><time>{new Date(entry.occurredAt).toLocaleString()}</time></div>)}</div>}
           </section>
 
           <section className="bottom-strip"><div className="bottom-icon"><Cloud size={17} /></div><div><strong>Argo Rollouts is the deployment engine</strong><p>This control plane submits commands and reads runtime state from Kubernetes. It does not implement its own rollout controller.</p></div><div className="bottom-meta"><span><span className="live-dot" /> AUTO-REFRESH</span><small>Every 5 seconds</small></div></section>

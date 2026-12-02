@@ -52,4 +52,31 @@ class RolloutServiceTest {
 
         verify(argo).create("staging", manifest);
     }
+
+    @Test
+    void updatesExistingRolloutAndPreservesItsKubernetesMetadata() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var request = new CreateRolloutRequest("nginx:1.28", 2,
+                List.of(new CanaryStepRequest(25, 10), new CanaryStepRequest(50, 10),
+                        new CanaryStepRequest(100, 10)));
+        var existing = new GenericKubernetesResource();
+        existing.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("42").build());
+        var desired = new GenericKubernetesResource();
+        var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("43").build());
+
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("staging", "payments")).thenReturn(existing);
+        when(factory.create("payments", "staging", "payments-api", request)).thenReturn(desired);
+        when(argo.update("staging", desired)).thenReturn(updated);
+
+        service.update(id, request);
+
+        verify(desired).setMetadata(existing.getMetadata());
+        verify(argo).update("staging", desired);
+    }
 }

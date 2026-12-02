@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class RolloutResourceFactoryTest {
     @SuppressWarnings("unchecked")
     @Test
-    void buildsArgoRolloutManifestWithSeparateWeightAndPauseSteps() {
+    void buildsArgoRolloutManifestWithSeparateWeightAndPauseStepsAndTraefikRouting() {
         var request = new CreateRolloutRequest("nginx:1.27", 3, List.of(
                 new CanaryStepRequest(20, 30),
                 new CanaryStepRequest(50, 60),
@@ -25,6 +25,11 @@ class RolloutResourceFactoryTest {
         assertEquals(3, spec.get("replicas"));
         Map<String, Object> strategy = (Map<String, Object>) spec.get("strategy");
         Map<String, Object> canary = (Map<String, Object>) strategy.get("canary");
+        assertEquals("payments-stable", canary.get("stableService"));
+        assertEquals("payments-canary", canary.get("canaryService"));
+        Map<String, Object> trafficRouting = (Map<String, Object>) canary.get("trafficRouting");
+        Map<String, Object> traefik = (Map<String, Object>) trafficRouting.get("traefik");
+        assertEquals("payments-traffic", traefik.get("weightedTraefikServiceName"));
         List<Map<String, Object>> steps = (List<Map<String, Object>>) canary.get("steps");
         assertEquals(6, steps.size());
         assertEquals(20, steps.get(0).get("setWeight"));

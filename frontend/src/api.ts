@@ -19,9 +19,12 @@ export interface CanaryStep {
   pauseSeconds: number;
 }
 
+export type RolloutStrategy = 'CANARY' | 'BLUE_GREEN';
+
 export interface RolloutPlan {
   image: string;
   replicas: number;
+  strategy: RolloutStrategy;
   steps: CanaryStep[];
 }
 

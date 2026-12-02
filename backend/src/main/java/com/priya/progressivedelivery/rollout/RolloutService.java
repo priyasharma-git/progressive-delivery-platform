@@ -23,7 +23,7 @@ public class RolloutService {
     }
 
     public RolloutResponse create(UUID applicationId, CreateRolloutRequest request) {
-        validateSteps(request);
+        validatePlan(request);
         ApplicationResponse application = applications.findById(applicationId);
         GenericKubernetesResource manifest = factory.create(
                 application.targetDeployment(), application.namespace(), application.name(), request);
@@ -31,7 +31,7 @@ public class RolloutService {
     }
 
     public RolloutResponse update(UUID applicationId, CreateRolloutRequest request) {
-        validateSteps(request);
+        validatePlan(request);
         ApplicationResponse application = applications.findById(applicationId);
 
         // Read first so this operation only updates an existing Rollout and retains
@@ -95,6 +95,18 @@ public class RolloutService {
         rollout.setAdditionalProperty("spec", updatedSpec);
 
         return RolloutResponse.from(argo.update(application.namespace(), rollout));
+    }
+
+    private void validatePlan(CreateRolloutRequest request) {
+        if (request.strategy() == RolloutStrategy.BLUE_GREEN) {
+            return;
+        }
+        if (request.steps() == null || request.steps().isEmpty()) {
+            throw new RolloutIntegrationException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "Canary strategy requires at least one step");
+        }
+        validateSteps(request);
     }
 
     private void validateSteps(CreateRolloutRequest request) {

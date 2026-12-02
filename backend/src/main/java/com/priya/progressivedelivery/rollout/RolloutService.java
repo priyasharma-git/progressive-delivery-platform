@@ -59,6 +59,24 @@ public class RolloutService {
         return setPaused(applicationId, false);
     }
 
+    public RolloutResponse promote(UUID applicationId) {
+        ApplicationResponse application = applications.findById(applicationId);
+        return RolloutResponse.from(argo.promote(
+                application.namespace(), application.targetDeployment(), false));
+    }
+
+    public RolloutResponse promoteFull(UUID applicationId) {
+        ApplicationResponse application = applications.findById(applicationId);
+        return RolloutResponse.from(argo.promote(
+                application.namespace(), application.targetDeployment(), true));
+    }
+
+    public RolloutResponse abort(UUID applicationId) {
+        ApplicationResponse application = applications.findById(applicationId);
+        return RolloutResponse.from(argo.abort(
+                application.namespace(), application.targetDeployment()));
+    }
+
     @SuppressWarnings("unchecked")
     private RolloutResponse setPaused(UUID applicationId, boolean paused) {
         ApplicationResponse application = applications.findById(applicationId);

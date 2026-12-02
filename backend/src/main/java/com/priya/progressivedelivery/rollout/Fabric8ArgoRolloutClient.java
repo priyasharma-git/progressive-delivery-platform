@@ -54,4 +54,25 @@ public class Fabric8ArgoRolloutClient implements ArgoRolloutClient {
                     "Kubernetes API could not read the Argo Rollout", ex);
         }
     }
+
+    @Override
+    public GenericKubernetesResource update(String namespace, GenericKubernetesResource rollout) {
+        String name = rollout.getMetadata().getName();
+        try {
+            return client.genericKubernetesResources(CONTEXT).inNamespace(namespace)
+                    .resource(rollout).update();
+        } catch (KubernetesClientException ex) {
+            if (ex.getCode() == 404) {
+                throw new RolloutIntegrationException(HttpStatus.NOT_FOUND,
+                        "Rollout '" + name + "' was not found in namespace '" + namespace + "'", ex);
+            }
+            if (ex.getCode() == 409) {
+                throw new RolloutIntegrationException(HttpStatus.CONFLICT,
+                        "Rollout '" + name + "' changed while the update was being applied; read the latest version and retry",
+                        ex);
+            }
+            throw new RolloutIntegrationException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Kubernetes API could not update the Argo Rollout", ex);
+        }
+    }
 }

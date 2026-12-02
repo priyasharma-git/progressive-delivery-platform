@@ -109,6 +109,12 @@ class RolloutServiceTest {
         var rollout = new GenericKubernetesResource();
         rollout.setMetadata(new ObjectMetaBuilder().withName("payments").build());
         var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
         when(applications.findById(id)).thenReturn(application);
         when(argo.promote("staging", "payments", false)).thenReturn(updated);
 

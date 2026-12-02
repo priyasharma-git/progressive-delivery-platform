@@ -28,6 +28,21 @@ public class RolloutService {
         return RolloutResponse.from(argo.create(application.namespace(), manifest));
     }
 
+    public RolloutResponse update(UUID applicationId, CreateRolloutRequest request) {
+        validateSteps(request);
+        ApplicationResponse application = applications.findById(applicationId);
+
+        // Read first so this operation only updates an existing Rollout and retains
+        // its Kubernetes metadata, including resourceVersion for optimistic concurrency.
+        GenericKubernetesResource existing = argo.get(
+                application.namespace(), application.targetDeployment());
+        GenericKubernetesResource desired = factory.create(
+                application.targetDeployment(), application.namespace(), application.name(), request);
+        desired.setMetadata(existing.getMetadata());
+
+        return RolloutResponse.from(argo.update(application.namespace(), desired));
+    }
+
     public RolloutResponse get(UUID applicationId) {
         ApplicationResponse application = applications.findById(applicationId);
         return RolloutResponse.from(argo.get(

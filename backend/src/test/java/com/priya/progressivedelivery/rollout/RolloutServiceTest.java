@@ -12,9 +12,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,5 +53,132 @@ class RolloutServiceTest {
         service.create(id, request);
 
         verify(argo).create("staging", manifest);
+    }
+
+    @Test
+    void pausesExistingRolloutWithoutReplacingItsOtherSpecFields() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var rollout = new GenericKubernetesResource();
+        rollout.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("42").build());
+        rollout.setAdditionalProperty("spec", new java.util.LinkedHashMap<>(Map.of(
+                "replicas", 2,
+                "strategy", Map.of("canary", Map.of("steps", List.of(Map.of("setWeight", 25))))
+        )));
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("staging", "payments")).thenReturn(rollout);
+        when(argo.update("staging", rollout)).thenReturn(rollout);
+
+        service.pause(id);
+
+        Map<?, ?> updatedSpec = (Map<?, ?>) rollout.getAdditionalProperties().get("spec");
+        assertSame(Boolean.TRUE, updatedSpec.get("paused"));
+        org.junit.jupiter.api.Assertions.assertEquals(2, updatedSpec.get("replicas"));
+        verify(argo).update("staging", rollout);
+    }
+
+    @Test
+    void resumesExistingRolloutByClearingPausedFlag() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var rollout = new GenericKubernetesResource();
+        rollout.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("42").build());
+        rollout.setAdditionalProperty("spec", new java.util.LinkedHashMap<>(Map.of(
+                "replicas", 2, "paused", true
+        )));
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("staging", "payments")).thenReturn(rollout);
+        when(argo.update("staging", rollout)).thenReturn(rollout);
+
+        service.resume(id);
+
+        Map<?, ?> updatedSpec = (Map<?, ?>) rollout.getAdditionalProperties().get("spec");
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.FALSE, updatedSpec.get("paused"));
+        verify(argo).update("staging", rollout);
+    }
+
+    @Test
+    void promotesByClearingPauseConditionsOnStatusSubresource() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var rollout = new GenericKubernetesResource();
+        rollout.setMetadata(new ObjectMetaBuilder().withName("payments").build());
+        var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.promote("staging", "payments", false)).thenReturn(updated);
+
+        service.promote(id);
+
+        verify(argo).promote("staging", "payments", false);
+    }
+
+    @Test
+    void fullyPromotesBySkippingRemainingSteps() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.promote("staging", "payments", true)).thenReturn(updated);
+
+        service.promoteFull(id);
+
+        verify(argo).promote("staging", "payments", true);
+    }
+
+    @Test
+    void abortsRolloutThroughStatusSubresource() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.abort("staging", "payments")).thenReturn(updated);
+
+        service.abort(id);
+
+        verify(argo).abort("staging", "payments");
+    }
+
+    @Test
+    void updatesExistingRolloutAndPreservesItsKubernetesMetadata() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "staging",
+                "payments", Instant.now());
+        var request = new CreateRolloutRequest("nginx:1.28", 2,
+                List.of(new CanaryStepRequest(25, 10), new CanaryStepRequest(50, 10),
+                        new CanaryStepRequest(100, 10)));
+        var existing = new GenericKubernetesResource();
+        existing.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("42").build());
+        var desired = new GenericKubernetesResource();
+        var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").withResourceVersion("43").build());
+
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("staging", "payments")).thenReturn(existing);
+        when(factory.create("payments", "staging", "payments-api", request)).thenReturn(desired);
+        when(argo.update("staging", desired)).thenReturn(updated);
+
+        service.update(id, request);
+
+        assertSame(existing.getMetadata(), desired.getMetadata());
+        verify(argo).update("staging", desired);
     }
 }

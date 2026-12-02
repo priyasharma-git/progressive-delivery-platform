@@ -129,6 +129,8 @@ class RolloutServiceTest {
         var application = new ApplicationResponse(id, "payments-api", "staging",
                 "payments", Instant.now());
         var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
         when(applications.findById(id)).thenReturn(application);
         when(argo.promote("staging", "payments", true)).thenReturn(updated);
 
@@ -143,6 +145,8 @@ class RolloutServiceTest {
         var application = new ApplicationResponse(id, "payments-api", "staging",
                 "payments", Instant.now());
         var updated = new GenericKubernetesResource();
+        updated.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("staging").build());
         when(applications.findById(id)).thenReturn(application);
         when(argo.abort("staging", "payments")).thenReturn(updated);
 

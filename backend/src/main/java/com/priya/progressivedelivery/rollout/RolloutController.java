@@ -42,4 +42,19 @@ public class RolloutController {
     public RolloutResponse resume(@PathVariable UUID applicationId) {
         return service.resume(applicationId);
     }
+
+    @PostMapping("/promote")
+    public RolloutResponse promote(@PathVariable UUID applicationId) {
+        return service.promote(applicationId);
+    }
+
+    @PostMapping("/promote/full")
+    public RolloutResponse promoteFull(@PathVariable UUID applicationId) {
+        return service.promoteFull(applicationId);
+    }
+
+    @PostMapping("/abort")
+    public RolloutResponse abort(@PathVariable UUID applicationId) {
+        return service.abort(applicationId);
+    }
 }

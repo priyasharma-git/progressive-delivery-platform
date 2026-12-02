@@ -52,66 +52,25 @@ The development database configuration is:
 - Port: `5432`
 - Container: `progressive-delivery-postgres`
 
-The Spring Boot application connects to this database using the datasource configuration in:
-
-- `backend/src/main/resources/application.yml`
-
-Hibernate/JPA creates or updates the development schema using the configured development setting. The application started successfully and persisted registered applications across API requests.
+The Spring Boot application connects to this database using the datasource configuration in `backend/src/main/resources/application.yml`. Hibernate/JPA creates or updates the development schema using the configured development setting. The application started successfully and persisted registered applications across API requests.
 
 These are local development credentials only; they must be replaced with environment-based secrets for a production deployment.
 
 ## 3. Kubernetes and Argo Rollouts setup
 
-I used Minikube as my local Kubernetes cluster.
+I used Minikube as my local Kubernetes cluster. I verified the active context with `kubectl config current-context` and checked that the node was ready with `kubectl get nodes`.
 
-I checked the active context with:
-
-```bash
-kubectl config current-context
-```
-
-I verified that the node was ready with:
-
-```bash
-kubectl get nodes
-```
-
-At first, the Minikube cluster was unavailable, so Kubernetes API operations from the backend could not work. I started Minikube and waited until its node reported `Ready`. I then restarted the Spring Boot backend so the Fabric8 Kubernetes client could initialize against the working kubeconfig.
-
-### Installing Argo Rollouts
-
-I first tried installing the Argo Rollouts controller with the standard manifest:
-
-```bash
-kubectl apply -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
-```
-
-The CRD creation failed because the client-side apply operation hit the Kubernetes annotation-size limit. I resolved this by using server-side apply:
+I installed the Argo Rollouts CRD and controller. The initial client-side apply hit the Kubernetes annotation-size limit, so I resolved it with server-side apply:
 
 ```bash
 kubectl apply --server-side -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
 ```
 
-I verified the installation with:
-
-```bash
-kubectl get crd rollouts.argoproj.io
-kubectl get pods -n argo-rollouts
-```
-
-The Rollout CRD was registered and the Argo Rollouts controller pod reached `Running`.
-
-I created the namespace used for the test application:
-
-```bash
-kubectl create namespace production
-```
+I verified the CRD and controller pod, then created the `production` namespace for the test application.
 
 ## 4. Backend source files I worked with
 
-The backend Java package is under:
-
-`backend/src/main/java/com/priya/progressivedelivery/`
+The backend Java package is under `backend/src/main/java/com/priya/progressivedelivery/`.
 
 ### Application registry
 
@@ -119,116 +78,73 @@ The backend Java package is under:
 - `application/ApplicationRepository.java` — Spring Data repository.
 - `application/ApplicationService.java` — application registration and lookup logic.
 - `application/ApplicationController.java` — REST endpoints for creating, listing, and retrieving applications.
-- `application/CreateApplicationRequest.java` — request validation.
-- `application/ApplicationResponse.java` — API response model.
 
 ### Rollout integration
 
-- `rollout/RolloutController.java` — REST endpoints for creating and reading a rollout.
-- `rollout/RolloutService.java` — application lookup, canary-plan validation, and orchestration of the rollout operation.
-- `rollout/CreateRolloutRequest.java` — rollout request model and validation constraints.
-- `rollout/CanaryStepRequest.java` — individual canary step model.
-- `rollout/RolloutResourceFactory.java` — builds the Argo Rollout custom resource manifest from the request.
+- `rollout/RolloutController.java` — REST endpoints for managing a rollout lifecycle.
+- `rollout/RolloutService.java` — application lookup, canary-plan validation, and orchestration of rollout operations.
+- `rollout/RolloutResourceFactory.java` — builds Argo Rollout custom resources from API requests.
 - `rollout/ArgoRolloutClient.java` — abstraction for Argo Rollout operations.
-- `rollout/Fabric8ArgoRolloutClient.java` — uses the Fabric8 Kubernetes client to create and read Rollout custom resources.
+- `rollout/Fabric8ArgoRolloutClient.java` — uses Fabric8 to interact with the Kubernetes API.
 - `rollout/RolloutResponse.java` — maps the Kubernetes custom resource into the API response.
 - `rollout/RolloutIntegrationException.java` — rollout integration errors.
 
-### Configuration and error handling
-
-- `config/KubernetesConfiguration.java` — configures the Fabric8 Kubernetes client.
-- `common/GlobalExceptionHandler.java` — translates application exceptions and request-validation errors into API responses.
-- `backend/src/main/resources/application.yml` — Spring Boot, datasource, and JPA configuration.
-
 ## 5. What I implemented and verified
 
-### Application registration
+### Application registry and initial rollout
 
-I started the Spring Boot backend and registered an application through the REST API. I then listed and retrieved the application to verify that the record was persisted in PostgreSQL.
+I registered `payments-service` in PostgreSQL with namespace `production` and target Rollout name `payments`. The application ID is `ec0a67fb-589f-435e-ab26-b82d7d0b7846`.
 
-The test application was:
+I created an Argo Rollout using `nginx:1.27-alpine`, two replicas, and a canary plan with 25%, 50%, and 100% steps. The API returned `201 Created`, and I verified the Rollout and pods in Minikube.
 
-- Name: `payments-service`
-- Namespace: `production`
-- Target deployment name: `payments`
-- Application ID: `ec0a67fb-589f-435e-ab26-b82d7d0b7846`
+### Live status and validation
 
-### Creating an Argo Rollout
+I called the backend GET endpoint and verified that it returned live rollout status from Kubernetes, including phase, replica counts, and conditions.
 
-I sent a rollout request through the backend with:
+I tested invalid pause duration and decreasing canary weights. Both were rejected with `400 Bad Request`. The service also enforces that the final canary weight is 100%.
 
-- Image: `nginx:1.27-alpine`
-- Replicas: `2`
-- Canary weights: `25`, `50`, and `100`
-- Pause duration: `10` seconds at each step
+### Updating and observing a canary rollout
 
-The API returned `201 Created`. I then checked Kubernetes and confirmed that the `payments` Rollout resource existed and its two pods were running.
+I implemented PUT on the existing Rollout. The service reads the existing resource, preserves its Kubernetes metadata/resourceVersion, builds the desired manifest, and updates it through Fabric8.
 
-### Reading live rollout status
+I updated the image to `nginx:1.28-alpine` and watched Argo create a new ReplicaSet. The old ReplicaSet remained available for rollback while Argo progressed through the configured steps. I observed the progression and final healthy state using `kubectl describe rollout`.
 
-I called the backend GET endpoint:
+The current setup does not configure an ingress or service-mesh traffic router. Therefore, the canary weights are represented by replica counts rather than exact percentage-based request routing. With two replicas, the approximation is coarse.
 
-```text
-GET /api/v1/applications/{applicationId}/rollout
-```
+### Pause and resume
 
-It returned `200 OK` and live status read from the Kubernetes Rollout resource, including:
+I implemented `POST /pause` and `POST /resume`. These operations read the existing Rollout and update only `spec.paused`, preserving the other spec fields and Kubernetes metadata.
 
-- Phase: `Healthy`
-- Replicas: `2`
-- Ready replicas: `2`
-- Available replicas: `2`
-- Completed, Healthy, and Available conditions: `True`
+I tested them against a real in-progress rollout using `nginx:1.29-alpine` and 120-second canary pauses. The pause endpoint set `spec.paused=true`; Kubernetes confirmed the value. The resume endpoint cleared it, and Argo continued its configured canary sequence. This also demonstrated the distinction between an automatic timed canary pause and an explicit manual pause.
 
-This verified the read path through Spring Boot, the Fabric8 client, and the Kubernetes API.
+### Promote and abort
 
-### Validating canary plans
+I added endpoints for normal promotion, full promotion, and abort:
 
-I tested an invalid pause duration of zero. The API returned `400 Bad Request` with a field validation error stating that `pauseSeconds` must be at least 1.
+- `POST /promote` clears Argo's current `status.pauseConditions`, approving the current canary pause and allowing the next step to run.
+- `POST /promote/full` sets `status.promoteFull=true`, asking Argo to skip the remaining steps and fully promote the new revision.
+- `POST /abort` sets `status.abort=true`, asking Argo to stop the rollout and return to the stable revision.
 
-I also tested a decreasing weight sequence (`50 → 25 → 100`). The service rejected it with `400 Bad Request` and the message:
+These actions update the Rollout status subresource, rather than changing the desired rollout spec. Unit tests cover service delegation; live Minikube integration tests are still pending.
 
-`Canary weights must be strictly increasing`
+## 6. Current status and next steps
 
-The service also enforces that the final canary weight is 100%.
+Implemented in the backend:
 
-## 6. Important learning: initial deployment is not a canary upgrade
-
-The first Rollout creation established the initial healthy version. It did **not** demonstrate a live 25% canary traffic shift.
-
-Argo Rollouts does not execute the canary progression in the same way on initial creation as it does when an existing rollout is updated to a new version. Also, the current generated Rollout manifest defines canary steps but does not configure a traffic-routing integration such as an ingress or service mesh provider.
-
-Without traffic routing, Argo's basic canary behavior approximates weights by adjusting the number of old and new replicas. With only two replicas, that approximation is coarse and cannot represent every percentage accurately.
-
-I therefore treat the initial deployment as proof that the control plane can create and observe an Argo Rollout—not as proof that a real traffic-splitting canary upgrade has been completed.
-
-## 7. Issues encountered and how I resolved them
-
-| Issue | What I observed | How I resolved or diagnosed it |
-|---|---|---|
-| Wrong rollout API path | Requests to guessed paths returned `404`. | I checked `RolloutController.java` and used its actual nested route: `/api/v1/applications/{applicationId}/rollout`. |
-| Minikube unavailable | The Kubernetes node/API was not ready. | I started Minikube, verified the node reached `Ready`, and restarted the backend. |
-| Argo CRD installation failed | Client-side apply hit the annotation-size limit for CRDs. | I re-applied the official install manifest with `--server-side`. |
-| No rollout status in the initial create response | The create response initially had an empty status. | I queried the resource again after the Argo controller reconciled it; the GET endpoint returned its live status. |
-| Initial deployment looked like a canary | The Rollout had canary steps, but only its first version existed. | I checked the Argo Rollout behavior and distinguished initial deployment from an update between versions. |
-
-## 8. Current status and next implementation steps
-
-At the time of writing, the following are implemented and manually verified:
-
-- [x] Spring Boot application registry backed by PostgreSQL
+- [x] PostgreSQL-backed application registry
 - [x] Application registration, listing, and retrieval
-- [x] Kubernetes API integration through Fabric8
-- [x] Create Argo Rollout custom resources from canary plans
-- [x] Read live rollout status from Kubernetes
-- [x] Validate canary weights and pause durations
+- [x] Fabric8 Kubernetes API integration
+- [x] Create and read Argo Rollout custom resources
+- [x] Canary plan validation
+- [x] Update an existing Rollout and preserve Kubernetes metadata
+- [x] Observe a real canary progression across ReplicaSets
+- [x] Pause and resume an in-progress Rollout through the API (live tested)
+- [x] Promote, full promote, and abort endpoints (unit tests added; live tests pending)
 
-The following remain to be implemented and tested:
+Remaining project work:
 
-- [ ] Update an existing Rollout to a new image and demonstrate an actual canary progression
-- [ ] Promote, pause, and abort actions
+- [ ] Live integration tests for promote, full promote, and abort
 - [ ] Persist rollout configuration and operator audit events
 - [ ] React operator UI
-- [ ] Kind-based end-to-end walkthrough
-
-I will update this document as I implement and verify each remaining feature. I will only mark a feature complete after testing it, not merely because its code has been added.
+- [ ] Blue-green workflow
+- [ ] End-to-end walkthrough and documentation

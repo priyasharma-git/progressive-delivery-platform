@@ -1,0 +1,29 @@
+package com.priya.progressivedelivery.rollout;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/applications/{applicationId}/rollout")
+public class RolloutController {
+    private final RolloutService service;
+
+    public RolloutController(RolloutService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public RolloutResponse create(@PathVariable UUID applicationId,
+                                  @Valid @RequestBody CreateRolloutRequest request) {
+        return service.create(applicationId, request);
+    }
+
+    @GetMapping
+    public RolloutResponse get(@PathVariable UUID applicationId) {
+        return service.get(applicationId);
+    }
+}

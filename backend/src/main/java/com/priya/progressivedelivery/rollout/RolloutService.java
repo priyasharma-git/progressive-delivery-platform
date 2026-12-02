@@ -1,0 +1,53 @@
+package com.priya.progressivedelivery.rollout;
+
+import com.priya.progressivedelivery.application.ApplicationResponse;
+import com.priya.progressivedelivery.application.ApplicationService;
+import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
+import org.springframework.stereotype.Service;
+
+import java.util.UUID;
+
+@Service
+public class RolloutService {
+    private final ApplicationService applications;
+    private final RolloutResourceFactory factory;
+    private final ArgoRolloutClient argo;
+
+    public RolloutService(ApplicationService applications, RolloutResourceFactory factory,
+                          ArgoRolloutClient argo) {
+        this.applications = applications;
+        this.factory = factory;
+        this.argo = argo;
+    }
+
+    public RolloutResponse create(UUID applicationId, CreateRolloutRequest request) {
+        validateSteps(request);
+        ApplicationResponse application = applications.findById(applicationId);
+        GenericKubernetesResource manifest = factory.create(
+                application.targetDeployment(), application.namespace(), application.name(), request);
+        return RolloutResponse.from(argo.create(application.namespace(), manifest));
+    }
+
+    public RolloutResponse get(UUID applicationId) {
+        ApplicationResponse application = applications.findById(applicationId);
+        return RolloutResponse.from(argo.get(
+                application.namespace(), application.targetDeployment()));
+    }
+
+    private void validateSteps(CreateRolloutRequest request) {
+        int previous = 0;
+        for (CanaryStepRequest step : request.steps()) {
+            if (step.weight() <= previous) {
+                throw new RolloutIntegrationException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "Canary weights must be strictly increasing");
+            }
+            previous = step.weight();
+        }
+        if (previous != 100) {
+            throw new RolloutIntegrationException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "The final canary step must reach 100 percent");
+        }
+    }
+}

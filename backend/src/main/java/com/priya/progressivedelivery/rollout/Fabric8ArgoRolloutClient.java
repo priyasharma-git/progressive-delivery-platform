@@ -7,6 +7,9 @@ import io.fabric8.kubernetes.client.dsl.base.CustomResourceDefinitionContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @Component
 public class Fabric8ArgoRolloutClient implements ArgoRolloutClient {
     private static final CustomResourceDefinitionContext CONTEXT =
@@ -73,6 +76,55 @@ public class Fabric8ArgoRolloutClient implements ArgoRolloutClient {
             }
             throw new RolloutIntegrationException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Kubernetes API could not update the Argo Rollout", ex);
+        }
+    }
+
+    @Override
+    public GenericKubernetesResource promote(String namespace, String name, boolean full) {
+        return updateStatus(namespace, name, status -> {
+            if (full) {
+                status.put("promoteFull", true);
+            } else {
+                // A normal promotion approves the current timed or indefinite pause step.
+                status.remove("pauseConditions");
+            }
+        }, "promote");
+    }
+
+    @Override
+    public GenericKubernetesResource abort(String namespace, String name) {
+        return updateStatus(namespace, name, status -> status.put("abort", true), "abort");
+    }
+
+    @SuppressWarnings("unchecked")
+    private GenericKubernetesResource updateStatus(
+            String namespace, String name,
+            java.util.function.Consumer<Map<String, Object>> mutation,
+            String action) {
+        GenericKubernetesResource rollout = get(namespace, name);
+        Object rawStatus = rollout.getAdditionalProperties().get("status");
+        Map<String, Object> status = rawStatus instanceof Map<?, ?>
+                ? new LinkedHashMap<>((Map<String, Object>) rawStatus)
+                : new LinkedHashMap<>();
+        mutation.accept(status);
+        rollout.setAdditionalProperty("status", status);
+
+        try {
+            // Argo's promote and abort actions are status-subresource operations.
+            return client.genericKubernetesResources(CONTEXT).inNamespace(namespace)
+                    .resource(rollout).updateStatus();
+        } catch (KubernetesClientException ex) {
+            if (ex.getCode() == 404) {
+                throw new RolloutIntegrationException(HttpStatus.NOT_FOUND,
+                        "Rollout '" + name + "' was not found in namespace '" + namespace + "'", ex);
+            }
+            if (ex.getCode() == 409) {
+                throw new RolloutIntegrationException(HttpStatus.CONFLICT,
+                        "Rollout '" + name + "' changed while the " + action
+                                + " action was being applied; read the latest version and retry", ex);
+            }
+            throw new RolloutIntegrationException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Kubernetes API could not " + action + " the Argo Rollout", ex);
         }
     }
 }

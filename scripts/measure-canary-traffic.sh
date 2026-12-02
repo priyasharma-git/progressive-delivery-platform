@@ -13,15 +13,18 @@ unknown=0
 
 for ((i=1; i<=REQUESTS; i++)); do
   body="$(curl --fail --silent --show-error -H "Host: ${HOST}" "${URL}")"
-  case "${body}" in
-    *"version=${CANARY_VERSION}"*) ((canary+=1)) ;;
-    *"version=${STABLE_VERSION}"*) ((stable+=1)) ;;
-    *) ((unknown+=1)) ;;
-  esac
+  if [[ "${body}" == *"version=${CANARY_VERSION}"* ]]; then
+    ((canary+=1))
+  elif [[ "${body}" == *"version=${STABLE_VERSION}"* ]]; then
+    ((stable+=1))
+  else
+    ((unknown+=1))
+  fi
 done
 
-awk -v total="${REQUESTS}" -v stable="${stable}" -v canary="${canary}" -v unknown="${unknown}" 'BEGIN {
+awk -v total="${REQUESTS}" -v stable="${stable}" -v canary="${canary}" -v unknown="${unknown}" \
+  -v stable_version="${STABLE_VERSION}" -v canary_version="${CANARY_VERSION}" 'BEGIN {
   printf "Requests: %d\nStable (%s): %d (%.2f%%)\nCanary (%s): %d (%.2f%%)\nUnknown: %d\n",
-    total, ENVIRON["STABLE_VERSION"], stable, stable*100/total,
-    ENVIRON["CANARY_VERSION"], canary, canary*100/total, unknown
+    total, stable_version, stable, stable*100/total,
+    canary_version, canary, canary*100/total, unknown
 }'

@@ -32,4 +32,14 @@ public class RolloutController {
     public RolloutResponse get(@PathVariable UUID applicationId) {
         return service.get(applicationId);
     }
+
+    @PostMapping("/pause")
+    public RolloutResponse pause(@PathVariable UUID applicationId) {
+        return service.pause(applicationId);
+    }
+
+    @PostMapping("/resume")
+    public RolloutResponse resume(@PathVariable UUID applicationId) {
+        return service.resume(applicationId);
+    }
 }

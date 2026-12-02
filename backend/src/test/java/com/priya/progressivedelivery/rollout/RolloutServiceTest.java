@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -76,7 +77,7 @@ class RolloutServiceTest {
 
         service.update(id, request);
 
-        verify(desired).setMetadata(existing.getMetadata());
+        assertSame(existing.getMetadata(), desired.getMetadata());
         verify(argo).update("staging", desired);
     }
 }

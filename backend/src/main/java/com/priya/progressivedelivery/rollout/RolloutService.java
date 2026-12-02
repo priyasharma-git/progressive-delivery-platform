@@ -14,12 +14,18 @@ public class RolloutService {
     private final ApplicationService applications;
     private final RolloutResourceFactory factory;
     private final ArgoRolloutClient argo;
+    private final PersistedRolloutConfigurationRepository configurations;
+    private final RolloutHistoryRepository history;
 
     public RolloutService(ApplicationService applications, RolloutResourceFactory factory,
-                          ArgoRolloutClient argo) {
+                          ArgoRolloutClient argo,
+                          PersistedRolloutConfigurationRepository configurations,
+                          RolloutHistoryRepository history) {
         this.applications = applications;
         this.factory = factory;
         this.argo = argo;
+        this.configurations = configurations;
+        this.history = history;
     }
 
     public RolloutResponse create(UUID applicationId, CreateRolloutRequest request) {
@@ -27,7 +33,10 @@ public class RolloutService {
         ApplicationResponse application = applications.findById(applicationId);
         GenericKubernetesResource manifest = factory.create(
                 application.targetDeployment(), application.namespace(), application.name(), request);
-        return RolloutResponse.from(argo.create(application.namespace(), manifest));
+        RolloutResponse response = RolloutResponse.from(argo.create(application.namespace(), manifest));
+        saveConfiguration(applicationId, request);
+        record(applicationId, application, "CREATE", response);
+        return response;
     }
 
     public RolloutResponse update(UUID applicationId, CreateRolloutRequest request) {
@@ -42,7 +51,10 @@ public class RolloutService {
                 application.targetDeployment(), application.namespace(), application.name(), request);
         desired.setMetadata(existing.getMetadata());
 
-        return RolloutResponse.from(argo.update(application.namespace(), desired));
+        RolloutResponse response = RolloutResponse.from(argo.update(application.namespace(), desired));
+        saveConfiguration(applicationId, request);
+        record(applicationId, application, "UPDATE", response);
+        return response;
     }
 
     public RolloutResponse get(UUID applicationId) {
@@ -61,20 +73,26 @@ public class RolloutService {
 
     public RolloutResponse promote(UUID applicationId) {
         ApplicationResponse application = applications.findById(applicationId);
-        return RolloutResponse.from(argo.promote(
+        RolloutResponse response = RolloutResponse.from(argo.promote(
                 application.namespace(), application.targetDeployment(), false));
+        record(applicationId, application, "PROMOTE", response);
+        return response;
     }
 
     public RolloutResponse promoteFull(UUID applicationId) {
         ApplicationResponse application = applications.findById(applicationId);
-        return RolloutResponse.from(argo.promote(
+        RolloutResponse response = RolloutResponse.from(argo.promote(
                 application.namespace(), application.targetDeployment(), true));
+        record(applicationId, application, "PROMOTE_FULL", response);
+        return response;
     }
 
     public RolloutResponse abort(UUID applicationId) {
         ApplicationResponse application = applications.findById(applicationId);
-        return RolloutResponse.from(argo.abort(
+        RolloutResponse response = RolloutResponse.from(argo.abort(
                 application.namespace(), application.targetDeployment()));
+        record(applicationId, application, "ABORT", response);
+        return response;
     }
 
     @SuppressWarnings("unchecked")
@@ -94,7 +112,33 @@ public class RolloutService {
         updatedSpec.put("paused", paused);
         rollout.setAdditionalProperty("spec", updatedSpec);
 
-        return RolloutResponse.from(argo.update(application.namespace(), rollout));
+        RolloutResponse response = RolloutResponse.from(argo.update(application.namespace(), rollout));
+        record(applicationId, application, paused ? "PAUSE" : "RESUME", response);
+        return response;
+    }
+
+    public java.util.List<RolloutHistoryResponse> history(UUID applicationId) {
+        applications.findById(applicationId);
+        return history.findTop100ByApplicationIdOrderByOccurredAtDesc(applicationId).stream()
+                .map(RolloutHistoryResponse::from).toList();
+    }
+
+    public java.util.Optional<RolloutConfigurationResponse> configuration(UUID applicationId) {
+        applications.findById(applicationId);
+        return configurations.findById(applicationId).map(RolloutConfigurationResponse::from);
+    }
+
+    private void saveConfiguration(UUID applicationId, CreateRolloutRequest request) {
+        PersistedRolloutConfiguration config = configurations.findById(applicationId)
+                .orElseGet(() -> new PersistedRolloutConfiguration(applicationId, request));
+        config.update(request);
+        configurations.save(config);
+    }
+
+    private void record(UUID applicationId, ApplicationResponse app, String action,
+                        RolloutResponse response) {
+        history.save(new RolloutHistoryEntry(applicationId, response.name(), app.namespace(),
+                action, response.phase(), response.message()));
     }
 
     private void validatePlan(CreateRolloutRequest request) {

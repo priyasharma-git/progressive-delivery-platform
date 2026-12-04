@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Check, Plus, X, Cloud } from 'lucide-react';
+import type { FormEvent } from 'react';
 import { api } from './api';
 import type { RolloutPlan, RolloutAction } from './types';
 import { usePolling } from './hooks/usePolling';
@@ -60,9 +61,10 @@ function App() {
   const ready = numberValue(status.readyReplicas);
   const replicas = live.rollout?.desiredReplicas ?? numberValue(status.replicas);
   const phase = live.rollout?.lifecycleState || live.rollout?.phase || 'Unknown';
-  const isAborted = phase.toLowerCase() === 'aborted' || status.abort === true;
+  const conditions = Array.isArray(status.conditions) ? status.conditions as Array<Record<string, unknown>> : [];
+  const isAborted = phase.toLowerCase() === 'aborted' || status.abort === true || (status.abort !== false && conditions.some((condition) => condition.reason === 'RolloutAborted'));
 
-  const registerApplication = async (event: React.FormEvent) => {
+  const registerApplication = async (event: FormEvent) => {
     event.preventDefault();
     setBusy('register'); setError('');
     try {

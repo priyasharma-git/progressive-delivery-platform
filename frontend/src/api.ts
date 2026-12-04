@@ -11,6 +11,7 @@ export interface Rollout {
   namespace: string;
   phase: string | null;
   message: string | null;
+  desiredReplicas: number;
   status: Record<string, unknown>;
 }
 

@@ -41,6 +41,9 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --no-audit --no-fund
+      - name: Install Rollup Linux native binary
+        working-directory: frontend
+        run: npm install --no-save --package-lock=false "@rollup/rollup-linux-x64-gnu@$(node -p 'require("./node_modules/rollup/package.json").version')"
       - name: Check formatting
         working-directory: frontend
         run: npm run format:check

@@ -124,7 +124,7 @@ function App() {
 
   if (apps.loading) return <LoadingScreen />;
 
-  return <AppShell applicationCount={apps.applications.length} onRefreshActivity={() => apps.selectedId && void live.loadRollout(apps.selectedId)}>
+  return <AppShell applicationCount={apps.applications.length} onRefreshActivity={() => void refresh()}>
     <div className="page-content">
       <section className="page-heading"><div><div className="eyebrow"><span className="eyebrow-line" /> DELIVERY CONTROL</div><h1>Applications</h1><p>Manage progressive deployments and observe rollout health across your workloads.</p></div>
         <button className="primary-button" onClick={() => setShowAppForm(true)}><Plus size={16} /> Register application</button></section>

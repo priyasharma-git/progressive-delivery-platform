@@ -11,7 +11,7 @@ An operator-facing control plane for configuring and operating progressive deplo
 - [x] Read live rollout phase, message, status, replica counts and conditions
 - [x] Validate canary plans (increasing weights, final weight 100%, pause bounds)
 - [x] Pause and resume an in-progress rollout
-- [x] Promote one canary step, promote the full rollout, and abort to the stable revision
+- [x] Promote one canary step, promote the full rollout, abort to the stable revision, and retry an aborted rollout
 - [x] Backend unit tests
 
 ### Operator dashboard
@@ -19,7 +19,7 @@ An operator-facing control plane for configuring and operating progressive deplo
 - [x] Application registry and registration form
 - [x] Create and edit canary rollout plans
 - [x] Live rollout overview with five-second status refresh
-- [x] Pause, resume, promote, promote-full and abort controls
+- [x] Pause, resume, promote, promote-full, abort and retry controls
 - [ ] Browser-based end-to-end tests
 
 ## Architecture
@@ -63,7 +63,7 @@ Ensure kubectl points to the intended development cluster:
 
 ```bash
 kubectl create namespace argo-rollouts
-kubectl apply --server-side -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+kubectl apply --server-side -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/download/v1.10.2/install.yaml
 kubectl create namespace production
 ```
 
@@ -110,7 +110,7 @@ All endpoints are rooted at `/api/v1`.
 | POST | `/applications/{id}/rollout/resume` | Resume manual pause |
 | POST | `/applications/{id}/rollout/promote` | Approve the current canary step |
 | POST | `/applications/{id}/rollout/promote/full` | Skip remaining canary steps |
-| POST | `/applications/{id}/rollout/abort` | Abort and return to stable revision |
+| POST | `/applications/{id}/rollout/abort` | Abort and return to stable revision |\n| POST | `/applications/{id}/rollout/retry` | Retry the previously aborted desired revision |
 
 Example canary plan:
 
@@ -133,7 +133,7 @@ Weights must be strictly increasing and the final step must be 100%. Pause durat
 - Canary strategy only; blue-green is not implemented.
 - No traffic router, ingress/service-mesh integration, or metric analysis is configured. Canary weights are represented through replica scaling, not exact request-traffic percentages.
 - No authentication/authorization layer is included; run only in a trusted development environment.
-- Runtime state is read from Kubernetes and is not persisted as rollout history/audit events.
+- Runtime state is read from Kubernetes; control-plane actions are recorded in the rollout history table.
 - Argo Rollouts is responsible for rollout execution and reconciliation.
 
 ## Project structure

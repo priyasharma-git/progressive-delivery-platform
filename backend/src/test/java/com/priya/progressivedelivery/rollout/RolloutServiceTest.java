@@ -183,6 +183,43 @@ class RolloutServiceTest {
     }
 
     @Test
+    void retriesOnlyAnAbortedRolloutAndRecordsTheAction() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "production",
+                "payments", Instant.now());
+        var current = new GenericKubernetesResource();
+        current.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("production").build());
+        current.setAdditionalProperty("status", Map.of("abort", true));
+        var retried = new GenericKubernetesResource();
+        retried.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("production").build());
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("production", "payments")).thenReturn(current);
+        when(argo.retry("production", "payments")).thenReturn(retried);
+
+        service.retry(id);
+
+        verify(argo).retry("production", "payments");
+        verify(history).save(argThat(entry -> "RETRY".equals(entry.getAction())));
+    }
+
+    @Test
+    void rejectsRetryWhenRolloutIsNotAborted() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "production",
+                "payments", Instant.now());
+        var current = new GenericKubernetesResource();
+        current.setAdditionalProperty("status", Map.of("abort", false));
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("production", "payments")).thenReturn(current);
+
+        assertThrows(RolloutIntegrationException.class, () -> service.retry(id));
+
+        verify(argo, never()).retry(anyString(), anyString());
+    }
+
+    @Test
     void updatesExistingRolloutAndPreservesItsKubernetesMetadata() {
         UUID id = UUID.randomUUID();
         var application = new ApplicationResponse(id, "payments-api", "staging",

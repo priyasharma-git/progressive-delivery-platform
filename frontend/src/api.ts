@@ -10,6 +10,7 @@ export interface Rollout {
   name: string;
   namespace: string;
   phase: string | null;
+  lifecycleState?: string | null;
   message: string | null;
   desiredReplicas: number;
   image: string | null;

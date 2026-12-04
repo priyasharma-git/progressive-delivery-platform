@@ -45,14 +45,22 @@ function App() {
   const status = rollout?.status || {};
   const conditions = Array.isArray(status.conditions) ? status.conditions as Array<Record<string, unknown>> : [];
   const phase = rollout?.phase || 'Unknown';
-  const replicas = numberValue(status.replicas);
+  const replicas = rollout?.desiredReplicas ?? numberValue(status.replicas);
   const ready = numberValue(status.readyReplicas);
   const updated = numberValue(status.updatedReplicas);
   const currentStep = numberValue(status.currentStepIndex);
-  const stepCount = Array.isArray((status.canary as Record<string, unknown> | undefined)?.steps)
-    ? ((status.canary as Record<string, unknown>).steps as unknown[]).length
-    : plan.steps.length;
-  const progress = phase.toLowerCase() === 'healthy' ? 100 : stepCount > 0 ? Math.min(96, Math.round((currentStep / stepCount) * 100)) : 0;
+  const stepCount = plan.strategy === 'CANARY' ? plan.steps.length : 0;
+  // The factory emits a setWeight followed by a pause for every configured step.
+  // Argo's currentStepIndex therefore counts twice as many entries as the UI plan.
+  const logicalStep = stepCount > 0
+    ? Math.min(stepCount, Math.floor(currentStep / 2) + 1)
+    : 0;
+  const isHealthy = phase.toLowerCase() === 'healthy';
+  const isFinalCanaryPause = phase.toLowerCase() === 'paused'
+    && stepCount > 0 && currentStep >= (stepCount * 2 - 1);
+  const progress = isHealthy ? 100 : stepCount > 0
+    ? Math.min(96, Math.round((logicalStep / stepCount) * 100))
+    : 0;
 
   const loadApplications = useCallback(async (keepSelection = true) => {
     const rows = await api.applications();
@@ -248,10 +256,10 @@ function App() {
                 !rollout ? <div className="empty-state compact"><LoaderCircle size={21} className="spin" /><strong>Loading rollout state</strong><p>Reading the current resource from Kubernetes.</p></div> :
                 <>
                   <div className="rollout-identity"><div className="rollout-symbol"><GitBranch size={18} /></div><div><strong>{rollout.name}</strong><small><span className="mono">{rollout.namespace}</span> <span className="divider-dot">/</span> Argo Rollout <span className="divider-dot">/</span> {plan.strategy === 'BLUE_GREEN' ? 'Blue-green' : 'Canary'}</small></div><span className={`phase-pill ${phaseTone(phase)}`}><i />{phase}</span></div>
-                  <div className="progress-block"><div className="progress-label"><span>ROLLOUT PROGRESSION</span><strong>{phase.toLowerCase() === 'healthy' ? '100' : currentStep} <small>{phase.toLowerCase() === 'healthy' ? '%' : `/ ${stepCount} steps`}</small></strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div><div className="progress-foot"><span>Revision <b>{textValue(status.currentPodHash)}</b></span><span>Stable <b>{textValue(status.stableRS)}</b></span></div></div>
-                  <div className="replica-grid"><div><small>DESIRED</small><strong>{replicas}</strong></div><div><small>READY</small><strong>{ready}</strong></div><div><small>UPDATED</small><strong>{updated}</strong></div></div>
+                  <div className="progress-block"><div className="progress-label"><span>ROLLOUT PROGRESSION</span><strong>{plan.strategy === 'CANARY' ? logicalStep : (isHealthy ? 'Complete' : '—')} <small>{plan.strategy === 'CANARY' ? `/ ${stepCount} steps` : ''}</small></strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div><div className="progress-foot"><span>Revision <b>{textValue(status.currentPodHash)}</b></span><span>Stable <b>{textValue(status.stableRS)}</b></span></div>{isFinalCanaryPause && <div className="promotion-hint"><strong>All traffic steps reached.</strong><span>The new revision is receiving 100% of traffic. Promote it to make it the stable version.</span></div>}</div>
+                  <div className="replica-grid"><div><small>DESIRED</small><strong>{replicas}</strong></div><div><small>READY (TOTAL)</small><strong>{ready}</strong></div><div><small>UPDATED</small><strong>{updated}</strong></div></div><div className="replica-note">Ready counts include pods from both stable and canary revisions during a rollout.</div>
                   <div className="rollout-message"><div className="message-icon"><Activity size={15} /></div><div><small>CONTROLLER MESSAGE</small><p>{rollout.message || 'Waiting for Argo Rollouts to report a message.'}</p></div></div>
-                  <div className="rollout-actions"><div className="action-label">ROLLOUT CONTROLS</div><div className="action-grid"><button className="secondary-button" disabled={!!busy} onClick={() => runAction('pause')}><span>Ⅱ</span> Pause</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('resume')}><ArrowUpRight size={15} /> Resume</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote')}><ArrowUpRight size={15} /> Promote step</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote/full')}><Rocket size={15} /> Promote full</button><button className="danger-button" disabled={!!busy} onClick={() => runAction('abort')}><X size={15} /> Abort rollout</button><button className="secondary-button" disabled={!!busy} onClick={() => setShowPlanForm(true)}><GitBranch size={15} /> Edit plan</button></div>{busy && <div className="busy-note"><LoaderCircle size={13} className="spin" /> Sending {busy.replace('/', ' ')} command…</div>}</div>
+                  <div className="rollout-actions"><div className="action-label">ROLLOUT CONTROLS</div><div className="action-grid"><button className="secondary-button" disabled={!!busy} onClick={() => runAction('pause')}><span>Ⅱ</span> Pause</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('resume')}><ArrowUpRight size={15} /> Resume</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote')}><ArrowUpRight size={15} /> Promote step</button><button className={isFinalCanaryPause ? 'primary-button' : 'secondary-button'} disabled={!!busy} onClick={() => runAction('promote/full')}><Rocket size={15} /> {isFinalCanaryPause ? 'Promote to stable' : 'Promote full'}</button><button className="danger-button" disabled={!!busy} onClick={() => runAction('abort')}><X size={15} /> Abort rollout</button><button className="secondary-button" disabled={!!busy} onClick={() => setShowPlanForm(true)}><GitBranch size={15} /> Edit plan</button></div>{busy && <div className="busy-note"><LoaderCircle size={13} className="spin" /> Sending {busy.replace('/', ' ')} command…</div>}</div>
                   <div className="conditions-section"><div className="action-label">LATEST CONDITIONS <span>{conditions.length}</span></div>{conditions.length === 0 ? <p className="no-conditions">No conditions reported yet.</p> : conditions.slice(-3).reverse().map((condition, index) => <div className="condition-row" key={String(condition.type || index)}><span className={String(condition.status) === 'True' ? 'condition-check good' : 'condition-check'}>{String(condition.status) === 'True' ? <Check size={11} /> : <AlertCircle size={11} />}</span><div><strong>{textValue(condition.type)}</strong><small>{textValue(condition.reason)} · {textValue(condition.message)}</small></div><time>{String(condition.status || '—')}</time></div>)}</div>
                 </>}
             </div>

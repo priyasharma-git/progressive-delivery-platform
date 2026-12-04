@@ -1,3 +1,4 @@
+import type { FormEvent } from 'react';
 import { AlertCircle, Check, Plus, X } from 'lucide-react';
 import type { RolloutPlan } from '../../types';
 
@@ -8,7 +9,7 @@ interface Props {
   isAborted: boolean;
   onChange: (plan: RolloutPlan) => void;
   onStepChange: (index: number, key: 'weight' | 'pauseSeconds', value: number) => void;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onClose: () => void;
 }
 

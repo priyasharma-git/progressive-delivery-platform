@@ -56,7 +56,8 @@ function App() {
     ? Math.min(stepCount, Math.floor(currentStep / 2) + 1)
     : 0;
   const isHealthy = phase.toLowerCase() === 'healthy';
-  const isFinalCanaryPause = phase.toLowerCase() === 'paused'
+  const pauseConditions = Array.isArray(status.pauseConditions) ? status.pauseConditions : [];
+  const isFinalCanaryPause = pauseConditions.length > 0
     && stepCount > 0 && currentStep >= (stepCount * 2 - 1);
   const progress = isHealthy ? 100 : stepCount > 0
     ? Math.min(96, Math.round((logicalStep / stepCount) * 100))

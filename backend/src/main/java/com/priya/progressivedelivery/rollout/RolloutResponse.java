@@ -50,7 +50,7 @@ public record RolloutResponse(String name, String namespace, String phase,
     }
 
     private static String lifecycleState(Map<String, Object> status, String phase) {
-        if (Boolean.TRUE.equals(status.get("abort")) || hasConditionReason(status, "RolloutAborted")) {
+        if (Boolean.TRUE.equals(status.get("abort"))\n                || (status.get("abort") == null && hasConditionReason(status, "RolloutAborted"))) {
             return "ABORTED";
         }
         if ("Healthy".equalsIgnoreCase(phase)) return "HEALTHY";

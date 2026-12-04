@@ -56,6 +56,36 @@ class RolloutResponseTest {
         assertEquals(List.of(), response.steps());
     }
 
+
+    @Test
+    void exposesAbortedAsTerminalLifecycleEvenWhenPausedConditionRemainsTrue() {
+        GenericKubernetesResource resource = rollout(Map.of(
+                "replicas", 2,
+                "template", Map.of("spec", Map.of("containers",
+                        List.of(Map.of("name", "payments", "image", "payments-demo:v2")))),
+                "strategy", Map.of("canary", Map.of("steps", List.of(
+                        Map.of("setWeight", 25), Map.of("pause", Map.of()),
+                        Map.of("setWeight", 50), Map.of("pause", Map.of()),
+                        Map.of("setWeight", 100), Map.of("pause", Map.of())
+                )))
+        ));
+        resource.setAdditionalProperty("status", Map.of(
+                "phase", "Degraded",
+                "abort", true,
+                "message", "RolloutAborted: Rollout aborted update to revision 15",
+                "conditions", List.of(
+                        Map.of("type", "Paused", "status", "True", "reason", "RolloutPaused"),
+                        Map.of("type", "Progressing", "status", "False", "reason", "RolloutAborted")
+                )
+        ));
+
+        RolloutResponse response = RolloutResponse.from(resource);
+
+        assertEquals("Degraded", response.phase());
+        assertEquals("ABORTED", response.lifecycleState());
+        assertEquals(2, response.desiredReplicas());
+    }
+
     private GenericKubernetesResource rollout(Map<String, Object> spec) {
         GenericKubernetesResource resource = new GenericKubernetesResource();
         resource.setMetadata(new ObjectMetaBuilder().withName("payments")

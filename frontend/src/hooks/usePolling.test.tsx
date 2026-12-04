@@ -14,15 +14,17 @@ describe('usePolling', () => {
     expect(callback).toHaveBeenCalledTimes(3);
   });
 
-  it('does not poll when disabled and clears the timer on unmount', () => {
+  it('does not poll when disabled and clears an enabled timer on unmount', () => {
     vi.useFakeTimers();
     const callback = vi.fn();
-    const { unmount } = renderHook(() => usePolling(callback, false, 1000));
+    const disabled = renderHook(() => usePolling(callback, false, 1000));
 
     act(() => vi.advanceTimersByTime(3000));
     expect(callback).not.toHaveBeenCalled();
+    disabled.unmount();
 
-    unmount();
+    const enabled = renderHook(() => usePolling(callback, true, 1000));
+    enabled.unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
 });

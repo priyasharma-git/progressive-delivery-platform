@@ -8,10 +8,14 @@ import java.util.Map;
 
 public record RolloutResponse(String name, String namespace, String phase,
                               String lifecycleState, String message,
-                              int desiredReplicas, String image,
+                              int desiredReplicas, String image, String stableImage,
                               RolloutStrategy strategy, List<CanaryStepRequest> steps,
                               Map<String, Object> status) {
     public static RolloutResponse from(GenericKubernetesResource resource) {
+        return from(resource, null);
+    }
+
+    public static RolloutResponse from(GenericKubernetesResource resource, String stableImage) {
         Map<String, Object> additional = resource.getAdditionalProperties();
         Map<String, Object> status = asMap(additional.get("status"));
         Map<String, Object> spec = asMap(additional.get("spec"));
@@ -38,6 +42,7 @@ public record RolloutResponse(String name, String namespace, String phase,
                 string(status.get("message")),
                 desiredReplicas,
                 image,
+                stableImage,
                 strategy,
                 steps,
                 status

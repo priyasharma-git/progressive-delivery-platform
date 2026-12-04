@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Activity, ChevronDown, Cloud, Command, HelpCircle, Layers3, Terminal } from 'lucide-react';
+import { Activity, ChevronDown, Command, HelpCircle, Layers3, RefreshCw, Terminal } from 'lucide-react';
 
 interface Props {
   applicationCount: number;
@@ -23,7 +23,7 @@ export function AppShell({ applicationCount, onRefreshActivity, children }: Prop
         </div>
       </aside>
       <main className="main-area">
-        <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><span className="slash">/</span><strong>Applications</strong></div><div className="top-actions"><span className="environment"><span className="live-dot" /> DEVELOPMENT</span><div className="top-avatar">PS</div></div></header>
+        <header className="topbar"><div className="breadcrumbs"><span>Workspace</span><span className="slash">/</span><strong>Applications</strong></div><div className="top-actions"><span className="environment"><span className="live-dot" /> DEVELOPMENT</span><button className="icon-button" onClick={onRefreshActivity} title="Refresh"><RefreshCw size={16}/></button><div className="top-avatar">PS</div></div></header>
         {children}
         <footer><span>RELAY CONTROL PLANE <b>·</b> LOCAL DEVELOPMENT</span><span><Terminal size={13} /> Spring Boot API <b>·</b> Fabric8 <b>·</b> Argo Rollouts</span></footer>
       </main>

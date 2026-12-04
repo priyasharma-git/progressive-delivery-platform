@@ -8,6 +8,8 @@ import { useRollout } from './hooks/useRollout';
 import { AppShell } from './components/layout/AppShell';
 import { LoadingScreen } from './components/common/LoadingScreen';
 import { ApplicationRegistry } from './components/applications/ApplicationRegistry';
+import { ApplicationForm } from './components/forms/ApplicationForm';
+import { RolloutPlanForm } from './components/forms/RolloutPlanForm';
 import { SummaryGrid } from './components/applications/SummaryGrid';
 import { RolloutPanel } from './components/rollouts/RolloutPanel';
 import { HistoryPanel } from './components/history/HistoryPanel';
@@ -143,24 +145,8 @@ function App() {
       <section className="bottom-strip"><div className="bottom-icon"><Cloud size={17}/></div><div><strong>Argo Rollouts is the deployment engine</strong><p>This control plane submits commands and reads runtime state from Kubernetes. It does not implement its own rollout controller.</p></div><div className="bottom-meta"><span><span className="live-dot"/> AUTO-REFRESH</span><small>Every 5 seconds</small></div></section>
     </div>
 
-    {showAppForm && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowAppForm(false)}>
-      <form className="modal" onSubmit={registerApplication}><div className="modal-heading"><div><span className="eyebrow">APPLICATION REGISTRY</span><h2>Register an application</h2><p>Connect a workload by its Kubernetes namespace and Rollout name.</p></div><button type="button" className="icon-button" onClick={() => setShowAppForm(false)}><X size={17}/></button></div>
-        <label>Application name<input required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" value={appForm.name} onChange={(e) => setAppForm({...appForm,name:e.target.value})} placeholder="payments-service"/></label>
-        <label>Kubernetes namespace<input required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" value={appForm.namespace} onChange={(e) => setAppForm({...appForm,namespace:e.target.value})} placeholder="production"/></label>
-        <label>Target Rollout name<input required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" value={appForm.targetDeployment} onChange={(e) => setAppForm({...appForm,targetDeployment:e.target.value})} placeholder="payments"/></label>
-        <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowAppForm(false)}>Cancel</button><button className="primary-button" disabled={busy === 'register'}>{busy === 'register' ? 'Registering…' : 'Register application'}</button></div>
-      </form></div>}
-
-    {showPlanForm && selected && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowPlanForm(false)}>
-      <form className="modal wide-modal" onSubmit={savePlan}><div className="modal-heading"><div><span className="eyebrow">ROLLOUT CONFIGURATION</span><h2>{live.rolloutMissing ? 'Create rollout' : 'Update rollout plan'}</h2><p>{isAborted ? 'The image is prefilled from the stable ReplicaSet because the last rollout was aborted.' : 'Values are loaded from the live Argo Rollout. Saved configuration is used only when live fields are unavailable.'}</p></div><button type="button" className="icon-button" onClick={() => setShowPlanForm(false)}><X size={17}/></button></div>
-        <label>Container image<input required value={plan.image} onChange={(e) => setPlan({...plan,image:e.target.value})} placeholder="nginx:1.31-alpine"/></label>
-        <label>Desired replicas<input type="number" min="1" max="10" required value={plan.replicas} onChange={(e) => setPlan({...plan,replicas:Number(e.target.value)})}/></label>
-        <label>Deployment strategy<select value={plan.strategy} onChange={(e) => setPlan({...plan,strategy:e.target.value as RolloutPlan['strategy']})}><option value="CANARY">Canary — gradual traffic shift</option><option value="BLUE_GREEN">Blue-green — preview then switch</option></select></label>
-        {plan.strategy === 'CANARY' && <><div className="steps-heading"><div><strong>Canary steps</strong><small>Weights must increase and the final step must reach 100%.</small></div><button type="button" className="text-button" disabled={plan.steps.length >= 10} onClick={() => setPlan({...plan,steps:[...plan.steps.slice(0,-1),{weight:Math.min(99,(plan.steps[plan.steps.length - 1]?.weight || 0)+10),pauseSeconds:30},plan.steps[plan.steps.length - 1] || {weight:100,pauseSeconds:30}]})}><Plus size={14}/> Add step</button></div>
-          <div className="step-list">{plan.steps.map((step,index) => <div className="step-row" key={index}><span className="step-index">{String(index+1).padStart(2,'0')}</span><label>Weight (%)<input type="number" min="1" max="100" required value={step.weight} onChange={(e) => updateStep(index,'weight',Number(e.target.value))}/></label><label>Pause (seconds)<input type="number" min="0" max="3600" required value={step.pauseSeconds} onChange={(e) => updateStep(index,'pauseSeconds',Number(e.target.value))}/></label><button type="button" className="remove-step" disabled={plan.steps.length <= 1} onClick={() => setPlan({...plan,steps:plan.steps.filter((_,i) => i !== index)})}><X size={15}/></button></div>)}</div></>}
-        <div className="plan-note"><AlertCircle size={15}/>{plan.strategy === 'CANARY' ? 'Canary steps configure Traefik HTTP traffic weights. Apply the matching Traefik Services and IngressRoute from deploy/traffic-routing before testing request distribution.' : 'Blue-green creates a preview service and waits for an explicit promotion before switching the active service.'}</div>
-        <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowPlanForm(false)}>Cancel</button><button className="primary-button" disabled={busy === 'plan'}>{busy === 'plan' ? 'Saving…' : live.rolloutMissing ? 'Create rollout' : 'Save configuration'}</button></div>
-      </form></div>}
+    {showAppForm && <ApplicationForm values={appForm} busy={busy === 'register'} onChange={setAppForm} onSubmit={registerApplication} onClose={() => setShowAppForm(false)} />}
+    {showPlanForm && selected && <RolloutPlanForm plan={plan} busy={busy === 'plan'} isMissing={live.rolloutMissing} isAborted={isAborted} onChange={setPlan} onStepChange={updateStep} onSubmit={savePlan} onClose={() => setShowPlanForm(false)} />}
   </AppShell>;
 }
 

@@ -10,8 +10,13 @@ export interface Rollout {
   name: string;
   namespace: string;
   phase: string | null;
+  lifecycleState?: string | null;
   message: string | null;
   desiredReplicas: number;
+  image: string | null;
+  stableImage?: string | null;
+  strategy: RolloutStrategy;
+  steps: CanaryStep[];
   status: Record<string, unknown>;
 }
 
@@ -80,6 +85,6 @@ export const api = {
     request<Rollout>(`/api/v1/applications/${id}/rollout`, { method: 'POST', body: JSON.stringify(body) }),
   updateRollout: (id: string, body: RolloutPlan) =>
     request<Rollout>(`/api/v1/applications/${id}/rollout`, { method: 'PUT', body: JSON.stringify(body) }),
-  action: (id: string, action: 'pause' | 'resume' | 'promote' | 'promote/full' | 'abort') =>
+  action: (id: string, action: 'pause' | 'resume' | 'promote' | 'promote/full' | 'abort' | 'retry') =>
     request<Rollout>(`/api/v1/applications/${id}/rollout/${action}`, { method: 'POST' })
 };

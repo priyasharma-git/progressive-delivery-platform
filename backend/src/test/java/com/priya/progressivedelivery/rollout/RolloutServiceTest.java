@@ -58,6 +58,31 @@ class RolloutServiceTest {
     }
 
     @Test
+    void returnsStableReplicaSetImageSeparatelyFromAbortedCandidateImage() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "production",
+                "payments", Instant.now());
+        var rollout = new GenericKubernetesResource();
+        rollout.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("production").build());
+        rollout.setAdditionalProperty("spec", Map.of("replicas", 2,
+                "template", Map.of("spec", Map.of("containers",
+                        List.of(Map.of("name", "payments", "image", "payments-demo:v2"))))));
+        rollout.setAdditionalProperty("status", Map.of("phase", "Degraded",
+                "abort", true, "stableRS", "64cd677448"));
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("production", "payments")).thenReturn(rollout);
+        when(argo.getReplicaSetImage("production", "64cd677448"))
+                .thenReturn("payments-demo:v1");
+
+        RolloutResponse response = service.get(id);
+
+        org.junit.jupiter.api.Assertions.assertEquals("payments-demo:v2", response.image());
+        org.junit.jupiter.api.Assertions.assertEquals("payments-demo:v1", response.stableImage());
+        verify(argo).getReplicaSetImage("production", "64cd677448");
+    }
+
+    @Test
     void pausesExistingRolloutWithoutReplacingItsOtherSpecFields() {
         UUID id = UUID.randomUUID();
         var application = new ApplicationResponse(id, "payments-api", "staging",
@@ -155,6 +180,43 @@ class RolloutServiceTest {
         service.abort(id);
 
         verify(argo).abort("staging", "payments");
+    }
+
+    @Test
+    void retriesOnlyAnAbortedRolloutAndRecordsTheAction() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "production",
+                "payments", Instant.now());
+        var current = new GenericKubernetesResource();
+        current.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("production").build());
+        current.setAdditionalProperty("status", Map.of("abort", true));
+        var retried = new GenericKubernetesResource();
+        retried.setMetadata(new ObjectMetaBuilder().withName("payments")
+                .withNamespace("production").build());
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("production", "payments")).thenReturn(current);
+        when(argo.retry("production", "payments")).thenReturn(retried);
+
+        service.retry(id);
+
+        verify(argo).retry("production", "payments");
+        verify(history).save(argThat(entry -> "RETRY".equals(entry.getAction())));
+    }
+
+    @Test
+    void rejectsRetryWhenRolloutIsNotAborted() {
+        UUID id = UUID.randomUUID();
+        var application = new ApplicationResponse(id, "payments-api", "production",
+                "payments", Instant.now());
+        var current = new GenericKubernetesResource();
+        current.setAdditionalProperty("status", Map.of("abort", false));
+        when(applications.findById(id)).thenReturn(application);
+        when(argo.get("production", "payments")).thenReturn(current);
+
+        assertThrows(RolloutIntegrationException.class, () -> service.retry(id));
+
+        verify(argo, never()).retry(anyString(), anyString());
     }
 
     @Test

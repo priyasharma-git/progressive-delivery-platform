@@ -59,8 +59,13 @@ public class RolloutService {
 
     public RolloutResponse get(UUID applicationId) {
         ApplicationResponse application = applications.findById(applicationId);
-        return RolloutResponse.from(argo.get(
-                application.namespace(), application.targetDeployment()));
+        GenericKubernetesResource rollout = argo.get(
+                application.namespace(), application.targetDeployment());
+        Object stableHash = ((Map<?, ?>) rollout.getAdditionalProperties()
+                .getOrDefault("status", Map.of())).get("stableRS");
+        String stableImage = argo.getReplicaSetImage(application.namespace(),
+                stableHash == null ? null : stableHash.toString());
+        return RolloutResponse.from(rollout, stableImage);
     }
 
     public RolloutResponse pause(UUID applicationId) {
@@ -92,6 +97,23 @@ public class RolloutService {
         RolloutResponse response = RolloutResponse.from(argo.abort(
                 application.namespace(), application.targetDeployment()));
         record(applicationId, application, "ABORT", response);
+        return response;
+    }
+
+    public RolloutResponse retry(UUID applicationId) {
+        ApplicationResponse application = applications.findById(applicationId);
+        GenericKubernetesResource current = argo.get(
+                application.namespace(), application.targetDeployment());
+        Object rawStatus = current.getAdditionalProperties().get("status");
+        if (!(rawStatus instanceof Map<?, ?> status) || !Boolean.TRUE.equals(status.get("abort"))) {
+            throw new RolloutIntegrationException(
+                    org.springframework.http.HttpStatus.CONFLICT,
+                    "Only an aborted rollout can be retried");
+        }
+
+        RolloutResponse response = RolloutResponse.from(argo.retry(
+                application.namespace(), application.targetDeployment()));
+        record(applicationId, application, "RETRY", response);
         return response;
     }
 

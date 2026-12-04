@@ -59,8 +59,13 @@ public class RolloutService {
 
     public RolloutResponse get(UUID applicationId) {
         ApplicationResponse application = applications.findById(applicationId);
-        return RolloutResponse.from(argo.get(
-                application.namespace(), application.targetDeployment()));
+        GenericKubernetesResource rollout = argo.get(
+                application.namespace(), application.targetDeployment());
+        Object stableHash = ((Map<?, ?>) rollout.getAdditionalProperties()
+                .getOrDefault("status", Map.of())).get("stableRS");
+        String stableImage = argo.getReplicaSetImage(application.namespace(),
+                stableHash == null ? null : stableHash.toString());
+        return RolloutResponse.from(rollout, stableImage);
     }
 
     public RolloutResponse pause(UUID applicationId) {

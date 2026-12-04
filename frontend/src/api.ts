@@ -12,6 +12,9 @@ export interface Rollout {
   phase: string | null;
   message: string | null;
   desiredReplicas: number;
+  image: string | null;
+  strategy: RolloutStrategy;
+  steps: CanaryStep[];
   status: Record<string, unknown>;
 }
 

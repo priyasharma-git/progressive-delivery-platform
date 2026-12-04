@@ -117,6 +117,13 @@ public class Fabric8ArgoRolloutClient implements ArgoRolloutClient {
         return updateStatus(namespace, name, status -> status.put("abort", true), "abort");
     }
 
+    @Override
+    public GenericKubernetesResource retry(String namespace, String name) {
+        // Match "kubectl argo rollouts retry rollout": clear only the abort flag
+        // through the status subresource so the desired pod template is unchanged.
+        return updateStatus(namespace, name, status -> status.put("abort", false), "retry");
+    }
+
     @SuppressWarnings("unchecked")
     private GenericKubernetesResource updateStatus(
             String namespace, String name,

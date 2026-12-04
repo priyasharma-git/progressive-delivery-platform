@@ -9,4 +9,5 @@ public interface ArgoRolloutClient {
     GenericKubernetesResource update(String namespace, GenericKubernetesResource rollout);
     GenericKubernetesResource promote(String namespace, String name, boolean full);
     GenericKubernetesResource abort(String namespace, String name);
+    GenericKubernetesResource retry(String namespace, String name);
 }

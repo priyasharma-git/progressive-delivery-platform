@@ -67,4 +67,9 @@ public class RolloutController {
     public RolloutResponse abort(@PathVariable UUID applicationId) {
         return service.abort(applicationId);
     }
+
+    @PostMapping("/retry")
+    public RolloutResponse retry(@PathVariable UUID applicationId) {
+        return service.retry(applicationId);
+    }
 }

@@ -8,7 +8,7 @@ const jsonResponse = (body: unknown, status = 200) =>
     json: async () => body,
   }) as Response;
 
-const textResponse = (body: string, status: number) =>
+const textResponse = (status: number) =>
   ({
     ok: false,
     status,
@@ -44,7 +44,7 @@ describe('API request client', () => {
   });
 
   it('falls back to the HTTP status for non-JSON errors', async () => {
-    vi.mocked(fetch).mockResolvedValue(textResponse('unavailable', 503));
+    vi.mocked(fetch).mockResolvedValue(textResponse(503));
     await expect(request('/applications')).rejects.toThrow('Request failed (503)');
   });
 });

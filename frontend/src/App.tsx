@@ -254,7 +254,7 @@ function App() {
           <section className="summary-grid">
             <div className="summary-card"><div className="summary-icon purple"><Layers3 size={17} /></div><div className="summary-label">REGISTERED APPS</div><strong>{applications.length.toString().padStart(2, '0')}</strong><small>In this workspace</small></div>
             <div className="summary-card"><div className="summary-icon blue"><Rocket size={17} /></div><div className="summary-label">ACTIVE ROLLOUT</div><strong>{rollout ? 1 : 0}</strong><small>{rollout ? 'Selected application' : 'No rollout detected'}</small></div>
-            <div className="summary-card"><div className="summary-icon green"><ShieldCheck size={17} /></div><div className="summary-label">READY REPLICAS</div><strong>{ready}<span className="muted-total"> / {replicas || '—'}</span></strong><small>{rollout ? 'Reported by Kubernetes' : 'Awaiting workload'}</small></div>
+            <div className="summary-card"><div className="summary-icon green"><ShieldCheck size={17} /></div><div className="summary-label">READY PODS (ALL REVISIONS)</div><strong>{ready}</strong><small>{rollout ? `Desired target: ${replicas}` : 'Awaiting workload'}</small></div>
             <div className="summary-card"><div className="summary-icon amber"><Activity size={17} /></div><div className="summary-label">ROLLOUT PHASE</div><strong className="phase-summary">{rollout ? phase : '—'}</strong><small>{rollout ? 'Live Argo Rollouts status' : 'Select an application'}</small></div>
           </section>
 

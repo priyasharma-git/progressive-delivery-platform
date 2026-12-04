@@ -139,7 +139,7 @@ function App() {
         <ApplicationRegistry applications={apps.applications} selectedId={apps.selectedId} rollout={live.rollout}
           onSelect={apps.setSelectedId} onRegister={() => setShowAppForm(true)}/>
         <RolloutPanel rollout={live.rollout} missing={live.rolloutMissing} selectedName={selected?.name}
-          selectedNamespace={selected?.namespace} strategy={plan.strategy} refreshing={live.refreshing} busy={busy}
+          selectedNamespace={selected?.namespace} strategy={plan.strategy} fallbackStepCount={plan.steps.length} refreshing={live.refreshing} busy={busy}
           onRefresh={() => apps.selectedId && void live.loadRollout(apps.selectedId)}
           onCreate={() => void openPlanForm()} onEdit={() => void openPlanForm()} onAction={(action) => void runAction(action)}/>
       </section>

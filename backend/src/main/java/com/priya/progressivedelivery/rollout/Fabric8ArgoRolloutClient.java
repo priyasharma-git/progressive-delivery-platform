@@ -59,6 +59,27 @@ public class Fabric8ArgoRolloutClient implements ArgoRolloutClient {
     }
 
     @Override
+    public String getReplicaSetImage(String namespace, String podTemplateHash) {
+        if (podTemplateHash == null || podTemplateHash.isBlank()) return null;
+        try {
+            var replicaSets = client.apps().replicaSets().inNamespace(namespace)
+                    .withLabel("rollouts-pod-template-hash", podTemplateHash)
+                    .list().getItems();
+            if (replicaSets == null || replicaSets.isEmpty()
+                    || replicaSets.get(0).getSpec() == null
+                    || replicaSets.get(0).getSpec().getTemplate() == null
+                    || replicaSets.get(0).getSpec().getTemplate().getSpec() == null) {
+                return null;
+            }
+            var containers = replicaSets.get(0).getSpec().getTemplate().getSpec().getContainers();
+            return containers == null || containers.isEmpty() ? null : containers.get(0).getImage();
+        } catch (KubernetesClientException ex) {
+            throw new RolloutIntegrationException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Kubernetes API could not read the stable ReplicaSet image", ex);
+        }
+    }
+
+    @Override
     public GenericKubernetesResource update(String namespace, GenericKubernetesResource rollout) {
         String name = rollout.getMetadata().getName();
         try {

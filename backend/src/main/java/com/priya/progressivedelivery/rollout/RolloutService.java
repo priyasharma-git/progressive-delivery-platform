@@ -100,6 +100,23 @@ public class RolloutService {
         return response;
     }
 
+    public RolloutResponse retry(UUID applicationId) {
+        ApplicationResponse application = applications.findById(applicationId);
+        GenericKubernetesResource current = argo.get(
+                application.namespace(), application.targetDeployment());
+        Object rawStatus = current.getAdditionalProperties().get("status");
+        if (!(rawStatus instanceof Map<?, ?> status) || !Boolean.TRUE.equals(status.get("abort"))) {
+            throw new RolloutIntegrationException(
+                    org.springframework.http.HttpStatus.CONFLICT,
+                    "Only an aborted rollout can be retried");
+        }
+
+        RolloutResponse response = RolloutResponse.from(argo.retry(
+                application.namespace(), application.targetDeployment()));
+        record(applicationId, application, "RETRY", response);
+        return response;
+    }
+
     @SuppressWarnings("unchecked")
     private RolloutResponse setPaused(UUID applicationId, boolean paused) {
         ApplicationResponse application = applications.findById(applicationId);

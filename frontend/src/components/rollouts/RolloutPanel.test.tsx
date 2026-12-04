@@ -13,8 +13,20 @@ const rollout: Rollout = {
   image: 'payments:v2',
   stableImage: 'payments:v1',
   strategy: 'CANARY',
-  steps: [{ weight: 25, pauseSeconds: 30 }, { weight: 50, pauseSeconds: 30 }, { weight: 100, pauseSeconds: 30 }],
-  status: { readyReplicas: 3, replicas: 3, updatedReplicas: 1, currentStepIndex: 2, stableRS: 'hash-v1', currentPodHash: 'hash-v2', conditions: [] },
+  steps: [
+    { weight: 25, pauseSeconds: 30 },
+    { weight: 50, pauseSeconds: 30 },
+    { weight: 100, pauseSeconds: 30 },
+  ],
+  status: {
+    readyReplicas: 3,
+    replicas: 3,
+    updatedReplicas: 1,
+    currentStepIndex: 2,
+    stableRS: 'hash-v1',
+    currentPodHash: 'hash-v2',
+    conditions: [],
+  },
 };
 
 const baseProps = {

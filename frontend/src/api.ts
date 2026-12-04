@@ -11,5 +11,5 @@ export const api = {
   getRolloutConfiguration: rolloutsApi.configuration,
   createRollout: rolloutsApi.create,
   updateRollout: rolloutsApi.update,
-  action: rolloutsApi.action
+  action: rolloutsApi.action,
 };

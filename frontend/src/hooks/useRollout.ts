@@ -34,6 +34,17 @@ export function useRollout(selectedId: string) {
     if (selectedId) void loadRollout(selectedId, true);
   }, [selectedId, loadRollout]);
 
-  return { rollout, setRollout, history, setHistory, rolloutMissing, setRolloutMissing,
-    refreshing, setRefreshing, error, setError, loadRollout };
+  return {
+    rollout,
+    setRollout,
+    history,
+    setHistory,
+    rolloutMissing,
+    setRolloutMissing,
+    refreshing,
+    setRefreshing,
+    error,
+    setError,
+    loadRollout,
+  };
 }

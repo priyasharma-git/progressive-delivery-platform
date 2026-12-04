@@ -53,7 +53,9 @@ describe('useRollout', () => {
     const { result } = renderHook(() => useRollout('app-1'));
 
     await waitFor(() => expect(result.current.rollout).not.toBeNull());
-    await act(async () => { await result.current.loadRollout('app-1'); });
+    await act(async () => {
+      await result.current.loadRollout('app-1');
+    });
     expect(api.getRollout).toHaveBeenCalledTimes(2);
   });
 });

@@ -10,8 +10,20 @@ vi.mock('../api', () => ({
 }));
 
 const rows = [
-  { id: 'app-1', name: 'payments', namespace: 'production', targetDeployment: 'payments', createdAt: '2026-01-01' },
-  { id: 'app-2', name: 'catalog', namespace: 'staging', targetDeployment: 'catalog', createdAt: '2026-01-02' },
+  {
+    id: 'app-1',
+    name: 'payments',
+    namespace: 'production',
+    targetDeployment: 'payments',
+    createdAt: '2026-01-01',
+  },
+  {
+    id: 'app-2',
+    name: 'catalog',
+    namespace: 'staging',
+    targetDeployment: 'catalog',
+    createdAt: '2026-01-02',
+  },
 ];
 
 describe('useApplications', () => {
@@ -40,7 +52,9 @@ describe('useApplications', () => {
     await waitFor(() => expect(result.current.selectedId).toBe('app-1'));
 
     act(() => result.current.setSelectedId('app-2'));
-    await act(async () => { await result.current.loadApplications(); });
+    await act(async () => {
+      await result.current.loadApplications();
+    });
     expect(result.current.selectedId).toBe('app-2');
   });
 });

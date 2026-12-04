@@ -11,8 +11,11 @@ export function useApplications() {
   const loadApplications = useCallback(async (keepSelection = true) => {
     const rows = await api.applications();
     setApplications(rows);
-    setSelectedId((current) => keepSelection && current && rows.some((row) => row.id === current)
-      ? current : rows[0]?.id || '');
+    setSelectedId((current) =>
+      keepSelection && current && rows.some((row) => row.id === current)
+        ? current
+        : rows[0]?.id || '',
+    );
     return rows;
   }, []);
 
@@ -22,5 +25,14 @@ export function useApplications() {
       .finally(() => setLoading(false));
   }, [loadApplications]);
 
-  return { applications, setApplications, selectedId, setSelectedId, loading, error, setError, loadApplications };
+  return {
+    applications,
+    setApplications,
+    selectedId,
+    setSelectedId,
+    loading,
+    error,
+    setError,
+    loadApplications,
+  };
 }

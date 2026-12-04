@@ -88,15 +88,21 @@ describe('application dashboard flows', () => {
     fireEvent.click(screen.getByRole('button', { name: /register application/i }));
 
     fireEvent.change(screen.getByLabelText('Application name'), { target: { value: 'payments' } });
-    fireEvent.change(screen.getByLabelText('Kubernetes namespace'), { target: { value: 'production' } });
-    fireEvent.change(screen.getByLabelText('Target Rollout name'), { target: { value: 'payments' } });
+    fireEvent.change(screen.getByLabelText('Kubernetes namespace'), {
+      target: { value: 'production' },
+    });
+    fireEvent.change(screen.getByLabelText('Target Rollout name'), {
+      target: { value: 'payments' },
+    });
     fireEvent.click(screen.getAllByRole('button', { name: /register application/i })[1]);
 
-    await waitFor(() => expect(api.registerApplication).toHaveBeenCalledWith({
-      name: 'payments',
-      namespace: 'production',
-      targetDeployment: 'payments',
-    }));
+    await waitFor(() =>
+      expect(api.registerApplication).toHaveBeenCalledWith({
+        name: 'payments',
+        namespace: 'production',
+        targetDeployment: 'payments',
+      }),
+    );
     expect(loadApplications).toHaveBeenCalledWith(false);
     expect(setSelectedId).toHaveBeenCalledWith('app-1');
     expect(await screen.findByText('Application registered')).toBeInTheDocument();

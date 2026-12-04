@@ -7,12 +7,26 @@ const plan: RolloutPlan = {
   image: 'nginx:1.31-alpine',
   replicas: 2,
   strategy: 'CANARY',
-  steps: [{ weight: 25, pauseSeconds: 30 }, { weight: 100, pauseSeconds: 60 }],
+  steps: [
+    { weight: 25, pauseSeconds: 30 },
+    { weight: 100, pauseSeconds: 60 },
+  ],
 };
 
 describe('RolloutPlanForm', () => {
   it('renders the canary plan and its configured steps', () => {
-    render(<RolloutPlanForm plan={plan} busy={false} isMissing onChange={vi.fn()} onStepChange={vi.fn()} onSubmit={vi.fn()} onClose={vi.fn()} isAborted={false} />);
+    render(
+      <RolloutPlanForm
+        plan={plan}
+        busy={false}
+        isMissing
+        onChange={vi.fn()}
+        onStepChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+        isAborted={false}
+      />,
+    );
 
     expect(screen.getByRole('heading', { name: 'Create rollout' })).toBeInTheDocument();
     expect(screen.getByLabelText('Container image')).toHaveValue('nginx:1.31-alpine');
@@ -22,26 +36,65 @@ describe('RolloutPlanForm', () => {
 
   it('switches to blue-green and hides canary step controls', () => {
     const onChange = vi.fn();
-    render(<RolloutPlanForm plan={plan} busy={false} isMissing onChange={onChange} onStepChange={vi.fn()} onSubmit={vi.fn()} onClose={vi.fn()} isAborted={false} />);
+    render(
+      <RolloutPlanForm
+        plan={plan}
+        busy={false}
+        isMissing
+        onChange={onChange}
+        onStepChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+        isAborted={false}
+      />,
+    );
 
-    fireEvent.change(screen.getByLabelText('Deployment strategy'), { target: { value: 'BLUE_GREEN' } });
+    fireEvent.change(screen.getByLabelText('Deployment strategy'), {
+      target: { value: 'BLUE_GREEN' },
+    });
     expect(onChange).toHaveBeenCalledWith({ ...plan, strategy: 'BLUE_GREEN' });
     expect(screen.queryByText('Canary steps')).not.toBeInTheDocument();
   });
 
   it('adds a new canary step while retaining the final 100 percent step', () => {
     const onChange = vi.fn();
-    render(<RolloutPlanForm plan={plan} busy={false} isMissing onChange={onChange} onStepChange={vi.fn()} onSubmit={vi.fn()} onClose={vi.fn()} isAborted={false} />);
+    render(
+      <RolloutPlanForm
+        plan={plan}
+        busy={false}
+        isMissing
+        onChange={onChange}
+        onStepChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+        isAborted={false}
+      />,
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /add step/i }));
     expect(onChange).toHaveBeenCalledWith({
       ...plan,
-      steps: [{ weight: 25, pauseSeconds: 30 }, { weight: 35, pauseSeconds: 30 }, { weight: 100, pauseSeconds: 60 }],
+      steps: [
+        { weight: 25, pauseSeconds: 30 },
+        { weight: 35, pauseSeconds: 30 },
+        { weight: 100, pauseSeconds: 60 },
+      ],
     });
   });
 
   it('disables submission while a save is in progress', () => {
-    render(<RolloutPlanForm plan={plan} busy isMissing onChange={vi.fn()} onStepChange={vi.fn()} onSubmit={vi.fn()} onClose={vi.fn()} isAborted={false} />);
+    render(
+      <RolloutPlanForm
+        plan={plan}
+        busy
+        isMissing
+        onChange={vi.fn()}
+        onStepChange={vi.fn()}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+        isAborted={false}
+      />,
+    );
     expect(screen.getByRole('button', { name: /saving/i })).toBeDisabled();
   });
 });

@@ -90,7 +90,7 @@ describe('application dashboard flows', () => {
     fireEvent.change(screen.getByLabelText('Application name'), { target: { value: 'payments' } });
     fireEvent.change(screen.getByLabelText('Kubernetes namespace'), { target: { value: 'production' } });
     fireEvent.change(screen.getByLabelText('Target Rollout name'), { target: { value: 'payments' } });
-    fireEvent.click(screen.getByRole('button', { name: /register application/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /register application/i })[1]);
 
     await waitFor(() => expect(api.registerApplication).toHaveBeenCalledWith({
       name: 'payments',

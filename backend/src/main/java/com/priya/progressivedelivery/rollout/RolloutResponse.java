@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.Map;
 
 public record RolloutResponse(String name, String namespace, String phase,
-                              String message, int desiredReplicas, String image,
+                              String lifecycleState, String message,
+                              int desiredReplicas, String image,
                               RolloutStrategy strategy, List<CanaryStepRequest> steps,
                               Map<String, Object> status) {
-    @SuppressWarnings("unchecked")
     public static RolloutResponse from(GenericKubernetesResource resource) {
         Map<String, Object> additional = resource.getAdditionalProperties();
         Map<String, Object> status = asMap(additional.get("status"));
@@ -29,10 +29,12 @@ public record RolloutResponse(String name, String namespace, String phase,
                 ? readCanarySteps(asMap(strategySpec.get("canary")).get("steps"))
                 : List.of();
 
+        String phase = string(status.get("phase"));
         return new RolloutResponse(
                 resource.getMetadata().getName(),
                 resource.getMetadata().getNamespace(),
-                string(status.get("phase")),
+                phase,
+                lifecycleState(status, phase),
                 string(status.get("message")),
                 desiredReplicas,
                 image,
@@ -40,6 +42,34 @@ public record RolloutResponse(String name, String namespace, String phase,
                 steps,
                 status
         );
+    }
+
+    private static String lifecycleState(Map<String, Object> status, String phase) {
+        if (Boolean.TRUE.equals(status.get("abort")) || hasConditionReason(status, "RolloutAborted")) {
+            return "ABORTED";
+        }
+        if ("Healthy".equalsIgnoreCase(phase)) return "HEALTHY";
+        if ("Degraded".equalsIgnoreCase(phase) || "Unhealthy".equalsIgnoreCase(phase)) return "DEGRADED";
+        if (hasTrueCondition(status, "Paused")) return "PAUSED";
+        if (hasTrueCondition(status, "Progressing")) return "PROGRESSING";
+        return phase == null ? "UNKNOWN" : phase.toUpperCase();
+    }
+
+    private static boolean hasConditionReason(Map<String, Object> status, String reason) {
+        return conditions(status).stream()
+                .map(RolloutResponse::asMap)
+                .anyMatch(condition -> reason.equals(string(condition.get("reason"))));
+    }
+
+    private static boolean hasTrueCondition(Map<String, Object> status, String type) {
+        return conditions(status).stream()
+                .map(RolloutResponse::asMap)
+                .anyMatch(condition -> type.equals(string(condition.get("type")))
+                        && "True".equalsIgnoreCase(string(condition.get("status"))));
+    }
+
+    private static List<?> conditions(Map<String, Object> status) {
+        return status.get("conditions") instanceof List<?> values ? values : List.of();
     }
 
     private static List<CanaryStepRequest> readCanarySteps(Object rawSteps) {

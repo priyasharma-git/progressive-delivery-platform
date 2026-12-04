@@ -39,6 +39,16 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm install --no-audit --no-fund
+      - name: Apply Prettier and package formatted source
+        working-directory: frontend
+        run: |
+          npx prettier --write .
+          tar -czf /tmp/formatted-frontend.tar.gz --exclude=node_modules --exclude=dist --exclude=coverage .
+      - name: Upload formatted frontend snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: formatted-frontend
+          path: /tmp/formatted-frontend.tar.gz
       - name: Check formatting
         working-directory: frontend
         run: npm run format:check

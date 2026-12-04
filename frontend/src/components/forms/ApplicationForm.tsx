@@ -1,3 +1,4 @@
+import type { FormEvent } from 'react';
 import { Plus, X } from 'lucide-react';
 
 export interface ApplicationFormValues {
@@ -10,7 +11,7 @@ interface Props {
   values: ApplicationFormValues;
   busy: boolean;
   onChange: (values: ApplicationFormValues) => void;
-  onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onClose: () => void;
 }
 

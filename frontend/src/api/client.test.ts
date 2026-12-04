@@ -13,9 +13,9 @@ const textResponse = (status: number) =>
     ok: false,
     status,
     json: async () => {
-      throw new Error(body);
+      throw new Error('Response is not valid JSON');
     },
-  }) as Response;
+  }) as unknown as Response;
 
 describe('API request client', () => {
   beforeEach(() => {

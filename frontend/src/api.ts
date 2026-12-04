@@ -85,6 +85,6 @@ export const api = {
     request<Rollout>(`/api/v1/applications/${id}/rollout`, { method: 'POST', body: JSON.stringify(body) }),
   updateRollout: (id: string, body: RolloutPlan) =>
     request<Rollout>(`/api/v1/applications/${id}/rollout`, { method: 'PUT', body: JSON.stringify(body) }),
-  action: (id: string, action: 'pause' | 'resume' | 'promote' | 'promote/full' | 'abort') =>
+  action: (id: string, action: 'pause' | 'resume' | 'promote' | 'promote/full' | 'abort' | 'retry') =>
     request<Rollout>(`/api/v1/applications/${id}/rollout/${action}`, { method: 'POST' })
 };

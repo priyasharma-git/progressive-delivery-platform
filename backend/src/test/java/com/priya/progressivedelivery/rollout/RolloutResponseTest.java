@@ -86,6 +86,27 @@ class RolloutResponseTest {
         assertEquals(2, response.desiredReplicas());
     }
 
+    @Test
+    void clearedAbortFlagOverridesStaleAbortedCondition() {
+        GenericKubernetesResource resource = rollout(Map.of(
+                "replicas", 2,
+                "template", Map.of("spec", Map.of("containers",
+                        List.of(Map.of("name", "payments", "image", "payments-demo:v2")))),
+                "strategy", Map.of("canary", Map.of("steps", List.of()))
+        ));
+        resource.setAdditionalProperty("status", Map.of(
+                "phase", "Progressing",
+                "abort", false,
+                "conditions", List.of(Map.of(
+                        "type", "Progressing", "status", "False", "reason", "RolloutAborted"
+                ))
+        ));
+
+        RolloutResponse response = RolloutResponse.from(resource);
+
+        assertEquals("PROGRESSING", response.lifecycleState());
+    }
+
     private GenericKubernetesResource rollout(Map<String, Object> spec) {
         GenericKubernetesResource resource = new GenericKubernetesResource();
         resource.setMetadata(new ObjectMetaBuilder().withName("payments")

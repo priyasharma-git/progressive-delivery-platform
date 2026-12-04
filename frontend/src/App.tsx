@@ -4,7 +4,7 @@ import {
   CircleHelp, Cloud, Command, GitBranch, Layers3, LoaderCircle, Plus,
   RefreshCw, Rocket, Server, ShieldCheck, Terminal, X
 } from 'lucide-react';
-import { api, type Application, type Rollout, type RolloutPlan } from './api';
+import { api, type Application, type Rollout, type RolloutPlan, type RolloutHistoryEntry } from './api';
 
 const phaseTone = (phase?: string | null) => {
   const value = (phase || 'unknown').toLowerCase();
@@ -21,6 +21,7 @@ function App() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [rollout, setRollout] = useState<Rollout | null>(null);
+  const [history, setHistory] = useState<RolloutHistoryEntry[]>([]);
   const [rolloutMissing, setRolloutMissing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -33,6 +34,7 @@ function App() {
   const [plan, setPlan] = useState<RolloutPlan>({
     image: 'nginx:1.31-alpine',
     replicas: 2,
+    strategy: 'CANARY',
     steps: [{ weight: 25, pauseSeconds: 30 }, { weight: 50, pauseSeconds: 60 }, { weight: 100, pauseSeconds: 30 }]
   });
 
@@ -43,14 +45,23 @@ function App() {
   const status = rollout?.status || {};
   const conditions = Array.isArray(status.conditions) ? status.conditions as Array<Record<string, unknown>> : [];
   const phase = rollout?.phase || 'Unknown';
-  const replicas = numberValue(status.replicas);
+  const replicas = rollout?.desiredReplicas ?? numberValue(status.replicas);
   const ready = numberValue(status.readyReplicas);
   const updated = numberValue(status.updatedReplicas);
   const currentStep = numberValue(status.currentStepIndex);
-  const stepCount = Array.isArray((status.canary as Record<string, unknown> | undefined)?.steps)
-    ? ((status.canary as Record<string, unknown>).steps as unknown[]).length
-    : plan.steps.length;
-  const progress = phase.toLowerCase() === 'healthy' ? 100 : stepCount > 0 ? Math.min(96, Math.round((currentStep / stepCount) * 100)) : 0;
+  const stepCount = plan.strategy === 'CANARY' ? plan.steps.length : 0;
+  // The factory emits a setWeight followed by a pause for every configured step.
+  // Argo's currentStepIndex therefore counts twice as many entries as the UI plan.
+  const logicalStep = stepCount > 0
+    ? Math.min(stepCount, Math.floor(currentStep / 2) + 1)
+    : 0;
+  const isHealthy = phase.toLowerCase() === 'healthy';
+  const pauseConditions = Array.isArray(status.pauseConditions) ? status.pauseConditions : [];
+  const isFinalCanaryPause = pauseConditions.length > 0
+    && stepCount > 0 && currentStep >= (stepCount * 2 - 1);
+  const progress = isHealthy ? 100 : stepCount > 0
+    ? Math.min(96, Math.round((logicalStep / stepCount) * 100))
+    : 0;
 
   const loadApplications = useCallback(async (keepSelection = true) => {
     const rows = await api.applications();
@@ -67,10 +78,13 @@ function App() {
       const data = await api.getRollout(id);
       setRollout(data);
       setRolloutMissing(false);
+      const events = await api.getRolloutHistory(id);
+      setHistory(events);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to load rollout';
       if (message.includes('404')) {
         setRollout(null);
+        setHistory([]);
         setRolloutMissing(true);
       } else {
         setError(message);
@@ -138,13 +152,24 @@ function App() {
       setRollout(saved);
       setRolloutMissing(false);
       setShowPlanForm(false);
-      setNotice(rolloutMissing ? 'Canary rollout created' : 'Rollout configuration updated');
+      setNotice(rolloutMissing ? 'Rollout created' : 'Rollout configuration updated');
       await loadRollout(selected.id, true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save rollout plan');
     } finally {
       setBusy('');
     }
+  };
+
+  const openPlanForm = async () => {
+    if (!selected) return;
+    try {
+      const saved = await api.getRolloutConfiguration(selected.id);
+      if (saved) setPlan({ image: saved.image, replicas: saved.replicas, strategy: saved.strategy, steps: saved.steps.length ? saved.steps : [{ weight: 25, pauseSeconds: 30 }, { weight: 50, pauseSeconds: 60 }, { weight: 100, pauseSeconds: 30 }] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load saved rollout configuration');
+    }
+    setShowPlanForm(true);
   };
 
   const runAction = async (action: 'pause' | 'resume' | 'promote' | 'promote/full' | 'abort') => {
@@ -228,17 +253,23 @@ function App() {
             <div className="panel rollout-panel">
               <div className="panel-heading"><div><h2>Rollout overview</h2><p>{selected ? `${selected.name} · ${selected.namespace}` : 'Select an application to inspect its rollout'}</p></div><button className="icon-button small" onClick={() => selectedId && loadRollout(selectedId)} title="Refresh rollout"><RefreshCw size={15} className={refreshing ? 'spin' : ''} /></button></div>
               {!selected ? <div className="empty-state compact"><div className="empty-icon"><GitBranch size={21} /></div><strong>Nothing selected</strong><p>Choose an application from the registry.</p></div> :
-                rolloutMissing ? <div className="empty-state compact"><div className="empty-icon"><Rocket size={21} /></div><strong>No rollout found</strong><p>This application is registered, but no Argo Rollout exists yet.</p><button className="primary-button" onClick={() => setShowPlanForm(true)}><Plus size={15} /> Create canary rollout</button></div> :
+                rolloutMissing ? <div className="empty-state compact"><div className="empty-icon"><Rocket size={21} /></div><strong>No rollout found</strong><p>This application is registered, but no Argo Rollout exists yet.</p><button className="primary-button" onClick={openPlanForm}><Plus size={15} /> Create rollout</button></div> :
                 !rollout ? <div className="empty-state compact"><LoaderCircle size={21} className="spin" /><strong>Loading rollout state</strong><p>Reading the current resource from Kubernetes.</p></div> :
                 <>
-                  <div className="rollout-identity"><div className="rollout-symbol"><GitBranch size={18} /></div><div><strong>{rollout.name}</strong><small><span className="mono">{rollout.namespace}</span> <span className="divider-dot">/</span> Argo Rollout</small></div><span className={`phase-pill ${phaseTone(phase)}`}><i />{phase}</span></div>
-                  <div className="progress-block"><div className="progress-label"><span>CANARY PROGRESSION</span><strong>{phase.toLowerCase() === 'healthy' ? '100' : currentStep} <small>{phase.toLowerCase() === 'healthy' ? '%' : `/ ${stepCount} steps`}</small></strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div><div className="progress-foot"><span>Revision <b>{textValue(status.currentPodHash)}</b></span><span>Stable <b>{textValue(status.stableRS)}</b></span></div></div>
-                  <div className="replica-grid"><div><small>DESIRED</small><strong>{replicas}</strong></div><div><small>READY</small><strong>{ready}</strong></div><div><small>UPDATED</small><strong>{updated}</strong></div></div>
+                  <div className="rollout-identity"><div className="rollout-symbol"><GitBranch size={18} /></div><div><strong>{rollout.name}</strong><small><span className="mono">{rollout.namespace}</span> <span className="divider-dot">/</span> Argo Rollout <span className="divider-dot">/</span> {plan.strategy === 'BLUE_GREEN' ? 'Blue-green' : 'Canary'}</small></div><span className={`phase-pill ${phaseTone(phase)}`}><i />{phase}</span></div>
+                  <div className="progress-block"><div className="progress-label"><span>ROLLOUT PROGRESSION</span><strong>{plan.strategy === 'CANARY' ? logicalStep : (isHealthy ? 'Complete' : '—')} <small>{plan.strategy === 'CANARY' ? `/ ${stepCount} steps` : ''}</small></strong></div><div className="progress-track"><div className="progress-fill" style={{ width: `${progress}%` }} /></div><div className="progress-foot"><span>Revision <b>{textValue(status.currentPodHash)}</b></span><span>Stable <b>{textValue(status.stableRS)}</b></span></div>{isFinalCanaryPause && <div className="promotion-hint"><strong>All traffic steps reached.</strong><span>The new revision is receiving 100% of traffic. Promote it to make it the stable version.</span></div>}</div>
+                  <div className="replica-grid"><div><small>DESIRED</small><strong>{replicas}</strong></div><div><small>READY (TOTAL)</small><strong>{ready}</strong></div><div><small>UPDATED</small><strong>{updated}</strong></div></div><div className="replica-note">Ready counts include pods from both stable and canary revisions during a rollout.</div>
                   <div className="rollout-message"><div className="message-icon"><Activity size={15} /></div><div><small>CONTROLLER MESSAGE</small><p>{rollout.message || 'Waiting for Argo Rollouts to report a message.'}</p></div></div>
-                  <div className="rollout-actions"><div className="action-label">ROLLOUT CONTROLS</div><div className="action-grid"><button className="secondary-button" disabled={!!busy} onClick={() => runAction('pause')}><span>Ⅱ</span> Pause</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('resume')}><ArrowUpRight size={15} /> Resume</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote')}><ArrowUpRight size={15} /> Promote step</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote/full')}><Rocket size={15} /> Promote full</button><button className="danger-button" disabled={!!busy} onClick={() => runAction('abort')}><X size={15} /> Abort rollout</button><button className="secondary-button" disabled={!!busy} onClick={() => setShowPlanForm(true)}><GitBranch size={15} /> Edit plan</button></div>{busy && <div className="busy-note"><LoaderCircle size={13} className="spin" /> Sending {busy.replace('/', ' ')} command…</div>}</div>
+                  <div className="rollout-actions"><div className="action-label">ROLLOUT CONTROLS</div><div className="action-grid"><button className="secondary-button" disabled={!!busy} onClick={() => runAction('pause')}><span>Ⅱ</span> Pause</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('resume')}><ArrowUpRight size={15} /> Resume</button><button className="secondary-button" disabled={!!busy} onClick={() => runAction('promote')}><ArrowUpRight size={15} /> Promote step</button><button className={isFinalCanaryPause ? 'primary-button' : 'secondary-button'} disabled={!!busy} onClick={() => runAction('promote/full')}><Rocket size={15} /> {isFinalCanaryPause ? 'Promote to stable' : 'Promote full'}</button><button className="danger-button" disabled={!!busy} onClick={() => runAction('abort')}><X size={15} /> Abort rollout</button><button className="secondary-button" disabled={!!busy} onClick={() => setShowPlanForm(true)}><GitBranch size={15} /> Edit plan</button></div>{busy && <div className="busy-note"><LoaderCircle size={13} className="spin" /> Sending {busy.replace('/', ' ')} command…</div>}</div>
                   <div className="conditions-section"><div className="action-label">LATEST CONDITIONS <span>{conditions.length}</span></div>{conditions.length === 0 ? <p className="no-conditions">No conditions reported yet.</p> : conditions.slice(-3).reverse().map((condition, index) => <div className="condition-row" key={String(condition.type || index)}><span className={String(condition.status) === 'True' ? 'condition-check good' : 'condition-check'}>{String(condition.status) === 'True' ? <Check size={11} /> : <AlertCircle size={11} />}</span><div><strong>{textValue(condition.type)}</strong><small>{textValue(condition.reason)} · {textValue(condition.message)}</small></div><time>{String(condition.status || '—')}</time></div>)}</div>
                 </>}
             </div>
+          </section>
+
+          <section className="panel history-panel">
+            <div className="panel-heading"><div><h2>Rollout history</h2><p>Persisted control-plane actions for the selected application</p></div><span className="subtle-count">{history.length} EVENTS</span></div>
+            {!selected ? <p className="no-conditions">Select an application to view its history.</p> : history.length === 0 ? <p className="no-conditions">No recorded rollout actions yet.</p> :
+              <div className="conditions-section">{history.map((entry) => <div className="condition-row" key={entry.id}><span className="condition-check good"><Activity size={11} /></span><div><strong>{entry.action} · {entry.phase || 'submitted'}</strong><small>{entry.message || entry.rolloutName + ' / ' + entry.namespace}</small></div><time>{new Date(entry.occurredAt).toLocaleString()}</time></div>)}</div>}
           </section>
 
           <section className="bottom-strip"><div className="bottom-icon"><Cloud size={17} /></div><div><strong>Argo Rollouts is the deployment engine</strong><p>This control plane submits commands and reads runtime state from Kubernetes. It does not implement its own rollout controller.</p></div><div className="bottom-meta"><span><span className="live-dot" /> AUTO-REFRESH</span><small>Every 5 seconds</small></div></section>
@@ -248,7 +279,7 @@ function App() {
 
       {showAppForm && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowAppForm(false)}><form className="modal" onSubmit={registerApplication}><div className="modal-heading"><div><span className="eyebrow">APPLICATION REGISTRY</span><h2>Register an application</h2><p>Connect a workload by its Kubernetes namespace and Rollout name.</p></div><button type="button" className="icon-button" onClick={() => setShowAppForm(false)}><X size={17} /></button></div><label>Application name<input required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" value={appForm.name} onChange={(e) => setAppForm({ ...appForm, name: e.target.value })} placeholder="payments-service" /></label><label>Kubernetes namespace<input required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" value={appForm.namespace} onChange={(e) => setAppForm({ ...appForm, namespace: e.target.value })} placeholder="production" /></label><label>Target Rollout name<input required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" value={appForm.targetDeployment} onChange={(e) => setAppForm({ ...appForm, targetDeployment: e.target.value })} placeholder="payments" /></label><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowAppForm(false)}>Cancel</button><button className="primary-button" disabled={busy === 'register'}>{busy === 'register' ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />} Register application</button></div></form></div>}
 
-      {showPlanForm && selected && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowPlanForm(false)}><form className="modal wide-modal" onSubmit={savePlan}><div className="modal-heading"><div><span className="eyebrow">CANARY CONFIGURATION</span><h2>{rolloutMissing ? 'Create rollout' : 'Update rollout plan'}</h2><p>Configure the container image, replica count and ordered canary steps.</p></div><button type="button" className="icon-button" onClick={() => setShowPlanForm(false)}><X size={17} /></button></div><label>Container image<input required value={plan.image} onChange={(e) => setPlan({ ...plan, image: e.target.value })} placeholder="nginx:1.31-alpine" /></label><label>Desired replicas<input type="number" min="1" max="10" required value={plan.replicas} onChange={(e) => setPlan({ ...plan, replicas: Number(e.target.value) })} /></label><div className="steps-heading"><div><strong>Canary steps</strong><small>Weights must increase and the final step must reach 100%.</small></div><button type="button" className="text-button" disabled={plan.steps.length >= 10} onClick={() => setPlan({ ...plan, steps: [...plan.steps.slice(0, -1), { weight: Math.min(99, (plan.steps[plan.steps.length - 1]?.weight || 0) + 10), pauseSeconds: 30 }, plan.steps[plan.steps.length - 1] || { weight: 100, pauseSeconds: 30 }] })}><Plus size={14} /> Add step</button></div><div className="step-list">{plan.steps.map((step, index) => <div className="step-row" key={index}><span className="step-index">{String(index + 1).padStart(2, '0')}</span><label>Weight (%)<input type="number" min="1" max="100" required value={step.weight} onChange={(e) => updateStep(index, 'weight', Number(e.target.value))} /></label><label>Pause (seconds)<input type="number" min="1" max="3600" required value={step.pauseSeconds} onChange={(e) => updateStep(index, 'pauseSeconds', Number(e.target.value))} /></label><button type="button" className="remove-step" disabled={plan.steps.length <= 1} onClick={() => setPlan({ ...plan, steps: plan.steps.filter((_, stepIndex) => stepIndex !== index) })}><X size={15} /></button></div>)}</div><div className="plan-note"><AlertCircle size={15} /> Current implementation uses replica-based canary steps; it does not configure request traffic splitting.</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowPlanForm(false)}>Cancel</button><button className="primary-button" disabled={busy === 'plan'}>{busy === 'plan' ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {rolloutMissing ? 'Create rollout' : 'Save configuration'}</button></div></form></div>}
+      {showPlanForm && selected && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowPlanForm(false)}><form className="modal wide-modal" onSubmit={savePlan}><div className="modal-heading"><div><span className="eyebrow">ROLLOUT CONFIGURATION</span><h2>{rolloutMissing ? 'Create rollout' : 'Update rollout plan'}</h2><p>Choose a deployment strategy and configure its rollout settings.</p></div><button type="button" className="icon-button" onClick={() => setShowPlanForm(false)}><X size={17} /></button></div><label>Container image<input required value={plan.image} onChange={(e) => setPlan({ ...plan, image: e.target.value })} placeholder="nginx:1.31-alpine" /></label><label>Desired replicas<input type="number" min="1" max="10" required value={plan.replicas} onChange={(e) => setPlan({ ...plan, replicas: Number(e.target.value) })} /></label><label>Deployment strategy<select value={plan.strategy} onChange={(e) => setPlan({ ...plan, strategy: e.target.value as RolloutPlan['strategy'] })}><option value="CANARY">Canary — gradual traffic shift</option><option value="BLUE_GREEN">Blue-green — preview then switch</option></select></label>{plan.strategy === 'CANARY' && <><div className="steps-heading"><div><strong>Canary steps</strong><small>Weights must increase and the final step must reach 100%.</small></div><button type="button" className="text-button" disabled={plan.steps.length >= 10} onClick={() => setPlan({ ...plan, steps: [...plan.steps.slice(0, -1), { weight: Math.min(99, (plan.steps[plan.steps.length - 1]?.weight || 0) + 10), pauseSeconds: 30 }, plan.steps[plan.steps.length - 1] || { weight: 100, pauseSeconds: 30 }] })}><Plus size={14} /> Add step</button></div><div className="step-list">{plan.steps.map((step, index) => <div className="step-row" key={index}><span className="step-index">{String(index + 1).padStart(2, '0')}</span><label>Weight (%)<input type="number" min="1" max="100" required value={step.weight} onChange={(e) => updateStep(index, 'weight', Number(e.target.value))} /></label><label>Pause (seconds)<input type="number" min="0" max="3600" required value={step.pauseSeconds} onChange={(e) => updateStep(index, 'pauseSeconds', Number(e.target.value))} /></label><button type="button" className="remove-step" disabled={plan.steps.length <= 1} onClick={() => setPlan({ ...plan, steps: plan.steps.filter((_, stepIndex) => stepIndex !== index) })}><X size={15} /></button></div>)}</div></>}<div className="plan-note"><AlertCircle size={15} /> {plan.strategy === 'CANARY' ? 'Canary steps configure Traefik HTTP traffic weights. Apply the matching Traefik Services and IngressRoute from deploy/traffic-routing before testing request distribution.' : 'Blue-green creates a preview service and waits for an explicit promotion before switching the active service.'}</div><div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowPlanForm(false)}>Cancel</button><button className="primary-button" disabled={busy === 'plan'}>{busy === 'plan' ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {rolloutMissing ? 'Create rollout' : 'Save configuration'}</button></div></form></div>}
     </div>
   );
 }

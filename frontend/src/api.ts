@@ -11,6 +11,7 @@ export interface Rollout {
   namespace: string;
   phase: string | null;
   message: string | null;
+  desiredReplicas: number;
   status: Record<string, unknown>;
 }
 
@@ -19,9 +20,27 @@ export interface CanaryStep {
   pauseSeconds: number;
 }
 
+export type RolloutStrategy = 'CANARY' | 'BLUE_GREEN';
+
+export interface RolloutHistoryEntry {
+  id: string;
+  rolloutName: string;
+  namespace: string;
+  action: string;
+  phase: string | null;
+  message: string | null;
+  occurredAt: string;
+}
+
+export interface RolloutConfiguration extends RolloutPlan {
+  applicationId: string;
+  updatedAt: string;
+}
+
 export interface RolloutPlan {
   image: string;
   replicas: number;
+  strategy: RolloutStrategy;
   steps: CanaryStep[];
 }
 
@@ -53,6 +72,10 @@ export const api = {
     request<Application>('/api/v1/applications', { method: 'POST', body: JSON.stringify(body) }),
   getRollout: (id: string) =>
     request<Rollout>(`/api/v1/applications/${id}/rollout`),
+  getRolloutHistory: (id: string) =>
+    request<RolloutHistoryEntry[]>(`/api/v1/applications/${id}/rollout/history`),
+  getRolloutConfiguration: (id: string) =>
+    request<RolloutConfiguration | null>(`/api/v1/applications/${id}/rollout/configuration`),
   createRollout: (id: string, body: RolloutPlan) =>
     request<Rollout>(`/api/v1/applications/${id}/rollout`, { method: 'POST', body: JSON.stringify(body) }),
   updateRollout: (id: string, body: RolloutPlan) =>

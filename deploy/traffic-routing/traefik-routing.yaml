@@ -1,0 +1,29 @@
+apiVersion: traefik.io/v1alpha1
+kind: TraefikService
+metadata:
+  name: payments-traffic
+  namespace: production
+spec:
+  weighted:
+    services:
+      - name: payments-stable
+        kind: Service
+        port: 80
+      - name: payments-canary
+        kind: Service
+        port: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: payments-ingress
+  namespace: production
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`payments.local`) && PathPrefix(`/`)
+      kind: Rule
+      services:
+        - name: payments-traffic
+          kind: TraefikService

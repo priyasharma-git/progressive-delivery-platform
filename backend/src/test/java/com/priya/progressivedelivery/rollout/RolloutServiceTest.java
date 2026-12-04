@@ -24,6 +24,8 @@ class RolloutServiceTest {
     @Mock ApplicationService applications;
     @Mock RolloutResourceFactory factory;
     @Mock ArgoRolloutClient argo;
+    @Mock PersistedRolloutConfigurationRepository configurations;
+    @Mock RolloutHistoryRepository history;
     @InjectMocks RolloutService service;
 
     @Test

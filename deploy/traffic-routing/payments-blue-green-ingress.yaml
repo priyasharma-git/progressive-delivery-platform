@@ -1,0 +1,15 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: payments-blue-green-ingress
+  namespace: production
+spec:
+  entryPoints:
+    - web
+  routes:
+    - match: Host(`payments-bluegreen.local`) && PathPrefix(`/`)
+      kind: Rule
+      services:
+        - name: payments-active
+          kind: Service
+          port: 80

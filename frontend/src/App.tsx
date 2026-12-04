@@ -77,7 +77,7 @@ function App() {
     finally { setBusy(''); }
   };
 
-  const savePlan = async (event: React.FormEvent) => {
+  const savePlan = async (event: FormEvent) => {
     event.preventDefault();
     if (!selected) return;
     setBusy('plan'); setError('');

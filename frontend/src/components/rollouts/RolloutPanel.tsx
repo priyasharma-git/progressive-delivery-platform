@@ -8,6 +8,7 @@ interface Props {
   selectedName?: string;
   selectedNamespace?: string;
   strategy: string;
+  fallbackStepCount: number;
   refreshing: boolean;
   busy: string;
   onRefresh: () => void;
@@ -16,12 +17,12 @@ interface Props {
   onAction: (action: 'pause' | 'resume' | 'promote' | 'promote/full' | 'abort' | 'retry') => void;
 }
 
-export function RolloutPanel({ rollout, missing, selectedName, selectedNamespace, strategy, refreshing, busy, onRefresh, onCreate, onEdit, onAction }: Props) {
+export function RolloutPanel({ rollout, missing, selectedName, selectedNamespace, strategy, fallbackStepCount, refreshing, busy, onRefresh, onCreate, onEdit, onAction }: Props) {
   const status = rollout?.status || {};
   const conditions = Array.isArray(status.conditions) ? status.conditions as Array<Record<string, unknown>> : [];
   const phase = rollout?.lifecycleState || rollout?.phase || 'Unknown';
   const aborted = phase.toLowerCase() === 'aborted' || status.abort === true || (status.abort !== false && conditions.some(c => c.reason === 'RolloutAborted'));
-  const steps = (rollout?.strategy || strategy) === 'CANARY' ? (rollout?.steps?.length || 0) : 0;
+  const steps = (rollout?.strategy || strategy) === 'CANARY' ? (rollout?.steps?.length || fallbackStepCount) : 0;
   const logicalStep = steps ? Math.min(steps, Math.floor(numberValue(status.currentStepIndex) / 2) + 1) : 0;
   const healthy = phase.toLowerCase() === 'healthy';
   const pauses = Array.isArray(status.pauseConditions) ? status.pauseConditions : [];

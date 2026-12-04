@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Check, Plus, RefreshCw, X, Cloud } from 'lucide-react';
+import { AlertCircle, Check, Plus, X, Cloud } from 'lucide-react';
 import { api } from './api';
-import type { Application, Rollout, RolloutPlan, RolloutAction } from './types';
+import type { RolloutPlan, RolloutAction } from './types';
 import { usePolling } from './hooks/usePolling';
 import { useApplications } from './hooks/useApplications';
 import { useRollout } from './hooks/useRollout';
@@ -43,7 +43,8 @@ function App() {
     }
   }, [apps.loadApplications, apps.selectedId, live.loadRollout]);
 
-  usePolling(() => { void live.loadRollout(apps.selectedId, true); }, !!apps.selectedId);
+  const pollRollout = useCallback(() => { void live.loadRollout(apps.selectedId, true); }, [apps.selectedId, live.loadRollout]);
+  usePolling(pollRollout, !!apps.selectedId);
 
   useEffect(() => {
     if (apps.error) setError(apps.error);
@@ -140,7 +141,6 @@ function App() {
       </section>
       <HistoryPanel selected={!!selected} history={live.history}/>
       <section className="bottom-strip"><div className="bottom-icon"><Cloud size={17}/></div><div><strong>Argo Rollouts is the deployment engine</strong><p>This control plane submits commands and reads runtime state from Kubernetes. It does not implement its own rollout controller.</p></div><div className="bottom-meta"><span><span className="live-dot"/> AUTO-REFRESH</span><small>Every 5 seconds</small></div></section>
-      <footer><span>RELAY CONTROL PLANE <b>·</b> LOCAL DEVELOPMENT</span><span>Spring Boot API <b>·</b> Fabric8 <b>·</b> Argo Rollouts</span></footer>
     </div>
 
     {showAppForm && <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setShowAppForm(false)}>

@@ -31,7 +31,7 @@ describe('RolloutPlanForm', () => {
     expect(screen.getByRole('heading', { name: 'Create rollout' })).toBeInTheDocument();
     expect(screen.getByLabelText('Container image')).toHaveValue('nginx:1.31-alpine');
     expect(screen.getAllByLabelText('Weight (%)')).toHaveLength(2);
-    expect(screen.getByText(/Canary steps/)).toBeInTheDocument();
+    expect(screen.getByText('Canary steps', { selector: 'strong' })).toBeInTheDocument();
   });
 
   it('switches to blue-green and hides canary step controls', () => {
@@ -52,7 +52,9 @@ describe('RolloutPlanForm', () => {
     fireEvent.change(screen.getByLabelText('Deployment strategy'), {
       target: { value: 'BLUE_GREEN' },
     });
-    expect(onChange).toHaveBeenCalledWith({ ...plan, strategy: 'BLUE_GREEN' });
+    const blueGreenPlan = { ...plan, strategy: 'BLUE_GREEN' as const };
+    expect(onChange).toHaveBeenCalledWith(blueGreenPlan);
+    rerender(<RolloutPlanForm plan={blueGreenPlan} {...props} />);
     expect(screen.queryByText('Canary steps')).not.toBeInTheDocument();
   });
 

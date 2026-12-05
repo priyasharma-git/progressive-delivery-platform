@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "refactor/**"]
   pull_request:
     branches: [main]
 
@@ -27,7 +27,7 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress verify
 
   frontend:
-    name: Frontend production build
+    name: Frontend quality checks
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -40,7 +40,22 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         working-directory: frontend
-        run: npm ci
+        run: npm ci --no-audit --no-fund
+      - name: Install Rollup Linux native binary
+        working-directory: frontend
+        run: npm install --no-save --package-lock=false "@rollup/rollup-linux-x64-gnu@$(node -p 'require("./node_modules/rollup/package.json").version')"
+      - name: Check formatting
+        working-directory: frontend
+        run: npm run format:check
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Typecheck
+        working-directory: frontend
+        run: npm run typecheck
+      - name: Run tests
+        working-directory: frontend
+        run: npm run test
       - name: Build production bundle
         working-directory: frontend
         run: npm run build

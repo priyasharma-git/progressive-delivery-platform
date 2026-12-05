@@ -39,11 +39,11 @@ describe('useApplications', () => {
   });
 
   it('reports API errors and finishes loading', async () => {
-    vi.mocked(api.applications).mockRejectedValue(new Error('API unavailable'));
+    vi.mocked(api.applications).mockResolvedValue(null as unknown as typeof rows);
     const { result } = renderHook(() => useApplications());
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.error).toBe('API unavailable');
+    expect(result.current.error).toBe('Unable to connect to the API');
   });
 
   it('keeps the current selection on refresh if it still exists', async () => {

@@ -9,20 +9,30 @@ export function useApplications() {
   const [error, setError] = useState('');
 
   const loadApplications = useCallback(async (keepSelection = true) => {
-    const rows = await api.applications();
-    setApplications(rows);
-    setSelectedId((current) =>
-      keepSelection && current && rows.some((row) => row.id === current)
-        ? current
-        : rows[0]?.id || '',
-    );
-    return rows;
+    try {
+      const rows = await api.applications();
+      if (!Array.isArray(rows)) {
+        throw new Error('Unable to connect to the API');
+      }
+      setApplications(rows);
+      setSelectedId((current) =>
+        keepSelection && current && rows.some((row) => row.id === current)
+          ? current
+          : rows[0]?.id || '',
+      );
+      setError('');
+      return rows;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to connect to the API';
+      setError(message);
+      return [];
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
-    loadApplications(false)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Unable to connect to the API'))
-      .finally(() => setLoading(false));
+    void loadApplications(false);
   }, [loadApplications]);
 
   return {

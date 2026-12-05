@@ -29,11 +29,13 @@ const DEFAULT_PLAN: RolloutPlan = {
 
 function App() {
   const apps = useApplications();
+  const { loadApplications, selectedId } = apps;
   const selected = useMemo(
-    () => apps.applications.find((item) => item.id === apps.selectedId) || null,
-    [apps.applications, apps.selectedId],
+    () => apps.applications.find((item) => item.id === selectedId) || null,
+    [apps.applications, selectedId],
   );
-  const live = useRollout(apps.selectedId);
+  const live = useRollout(selectedId);
+  const { loadRollout } = live;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -49,17 +51,17 @@ function App() {
   const refresh = useCallback(async () => {
     setError('');
     try {
-      await apps.loadApplications();
-      if (apps.selectedId) await live.loadRollout(apps.selectedId);
+      await loadApplications();
+      if (selectedId) await loadRollout(selectedId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to refresh control plane');
     }
-  }, [apps.loadApplications, apps.selectedId, live.loadRollout]);
+  }, [loadApplications, selectedId, loadRollout]);
 
   const pollRollout = useCallback(() => {
-    void live.loadRollout(apps.selectedId, true);
-  }, [apps.selectedId, live.loadRollout]);
-  usePolling(pollRollout, !!apps.selectedId);
+    void loadRollout(selectedId, true);
+  }, [selectedId, loadRollout]);
+  usePolling(pollRollout, !!selectedId);
 
   useEffect(() => {
     if (apps.error) setError(apps.error);

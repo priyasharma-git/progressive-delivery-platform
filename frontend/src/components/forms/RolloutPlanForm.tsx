@@ -86,19 +86,21 @@ export function RolloutPlanForm({
                 type="button"
                 className="text-button"
                 disabled={plan.steps.length >= 10}
-                onClick={() =>
+                onClick={() => {
+                  const finalStep = plan.steps[plan.steps.length - 1] || {
+                    weight: 100,
+                    pauseSeconds: 30,
+                  };
+                  const previousStep =
+                    plan.steps.length > 1
+                      ? plan.steps[plan.steps.length - 2]
+                      : plan.steps[plan.steps.length - 1];
+                  const weight = Math.min(99, (previousStep?.weight || 0) + 10);
                   onChange({
                     ...plan,
-                    steps: [
-                      ...plan.steps.slice(0, -1),
-                      {
-                        weight: Math.min(99, (plan.steps[plan.steps.length - 2]?.weight || 0) + 10),
-                        pauseSeconds: 30,
-                      },
-                      plan.steps[plan.steps.length - 1] || { weight: 100, pauseSeconds: 30 },
-                    ],
-                  })
-                }
+                    steps: [...plan.steps.slice(0, -1), { weight, pauseSeconds: 30 }, finalStep],
+                  });
+                }}
               >
                 <Plus size={14} /> Add step
               </button>

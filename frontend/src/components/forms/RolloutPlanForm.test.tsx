@@ -36,24 +36,23 @@ describe('RolloutPlanForm', () => {
 
   it('switches to blue-green and hides canary step controls', () => {
     const onChange = vi.fn();
-    render(
-      <RolloutPlanForm
-        plan={plan}
-        busy={false}
-        isMissing
-        onChange={onChange}
-        onStepChange={vi.fn()}
-        onSubmit={vi.fn()}
-        onClose={vi.fn()}
-        isAborted={false}
-      />,
-    );
+    const props = {
+      busy: false,
+      isMissing: true,
+      onChange,
+      onStepChange: vi.fn(),
+      onSubmit: vi.fn(),
+      onClose: vi.fn(),
+      isAborted: false,
+    };
+    const { rerender } = render(<RolloutPlanForm plan={plan} {...props} />);
 
     fireEvent.change(screen.getByLabelText('Deployment strategy'), {
       target: { value: 'BLUE_GREEN' },
     });
     const blueGreenPlan = { ...plan, strategy: 'BLUE_GREEN' as const };
     expect(onChange).toHaveBeenCalledWith(blueGreenPlan);
+
     rerender(<RolloutPlanForm plan={blueGreenPlan} {...props} />);
     expect(screen.queryByText('Canary steps')).not.toBeInTheDocument();
   });

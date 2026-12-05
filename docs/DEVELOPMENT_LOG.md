@@ -1,126 +1,156 @@
 # Development Log: Progressive Delivery Control Plane
 
-This document records the environment I set up, the backend and dashboard I implemented, and the behaviour I verified against PostgreSQL, Minikube and Argo Rollouts.
+This log records the major implementation decisions and the behaviour exercised during development. It distinguishes implemented capabilities from environment-specific verification; it is not intended to imply that every possible Kubernetes configuration has been tested.
 
-## 1. Local development environment
+## 1. Development environment
 
-I developed the project on Windows using Git Bash.
+The project was developed on Windows using Git Bash, with a local PostgreSQL container and Minikube for Kubernetes experiments.
 
-- Java 21 (Eclipse Temurin), installed alongside Java 17
-- Maven 3.9.16
-- Docker 29.2.1 and Docker Compose 5.0.2
-- kubectl 1.34.1
-- Minikube
-- PostgreSQL 16 in Docker
+- Java 21 (Eclipse Temurin) and Maven 3.9+
+- Docker Desktop / Docker Compose
+- kubectl and Minikube
+- PostgreSQL 16
 - Spring Boot 3.4.4
-- Argo Rollouts
+- Fabric8 Kubernetes Client 7.3.1
+- React 18, TypeScript, Vite and Vitest
+- Argo Rollouts installed in the Minikube cluster
 
-I use a repository-level `.use-java21.sh` script to select the JDK for this project:
-
-```bash
-export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-21.0.13.10002-hotspot"
-export PATH="$JAVA_HOME/bin:$PATH"
-```
-
-I start PostgreSQL from the repository root with `docker compose up -d postgres`, then run the backend from `backend/` using `mvn spring-boot:run`.
-
-## 2. PostgreSQL and Kubernetes setup
-
-I used Docker Compose for PostgreSQL rather than managing a separate Windows database service. The local database is `progressive_delivery`, with development user `app` on port `5432`. These credentials are local-only and should be replaced with environment-based secrets outside development.
-
-I used Minikube as my Kubernetes cluster. I checked the active context and node readiness, installed the Argo Rollouts CRD and controller, and created the `production` namespace for the sample workload.
-
-The first client-side apply of the Argo installation hit Kubernetes' annotation-size limit. I resolved that with server-side apply:
+A repository-level `.use-java21.sh` helper selects Java 21 for the backend shell. PostgreSQL is started from the repository root:
 
 ```bash
-kubectl apply --server-side -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/latest/download/install.yaml
+source .use-java21.sh
+docker compose up -d postgres
 ```
 
-## 3. Backend design
+## 2. Kubernetes and Argo Rollouts setup
 
-The backend is a Spring Boot REST service using Spring Data JPA for application metadata and Fabric8 to communicate with the Kubernetes API.
+Minikube was used as the local Kubernetes environment. The active kubectl context and node readiness were checked before installing the Argo Rollouts CRD and controller and creating the `production` namespace.
 
-Key source files:
-- `application/Application.java`: JPA entity for a registered application.
-- `application/ApplicationRepository.java`: persistence interface.
-- `application/ApplicationService.java`: registration and lookup logic.
-- `application/ApplicationController.java`: application registry endpoints.
-- `rollout/RolloutController.java`: rollout lifecycle REST endpoints.
-- `rollout/RolloutService.java`: validation and orchestration.
-- `rollout/RolloutResourceFactory.java`: constructs Argo Rollout custom resources.
-- `rollout/ArgoRolloutClient.java`: abstraction over Rollout operations.
-- `rollout/Fabric8ArgoRolloutClient.java`: Kubernetes API integration.
-- `rollout/RolloutResponse.java`: maps live resource status into the API response.
+The initial client-side apply of the Argo installation encountered Kubernetes' annotation-size limit. Server-side apply resolved the installation issue:
 
-I kept Argo Rollouts as the execution engine. The backend creates/updates resources and invokes lifecycle operations; it is not a replacement rollout controller.
+```bash
+kubectl apply --server-side -n argo-rollouts -f https://github.com/argoproj/argo-rollouts/releases/download/v1.10.2/install.yaml
+```
 
-## 4. Application registry and canary rollout
+The backend uses the current kubeconfig when run locally. The checked-in RBAC manifest is an example only: its Role and RoleBinding target `staging`, so deployments into another namespace need an appropriately scoped policy.
 
-I registered a sample application named `payments-service` in the `production` namespace, targeting a Rollout named `payments`. The registry stores its metadata in PostgreSQL.
+## 3. Backend foundation and application registry
 
-I created the initial Argo Rollout with an Nginx container image, two replicas and a canary plan with 25%, 50% and 100% steps. I verified the resource and pods in Minikube, then called the GET endpoint and confirmed that the backend returned live Kubernetes state, including phase, message, replica counts and conditions.
+The backend is a Spring Boot REST API. Spring Data JPA persists registered application metadata, while Fabric8 communicates with the Kubernetes API.
 
-I tested invalid plans. A zero-second pause was rejected with HTTP 400, decreasing canary weights were rejected, and the service enforces a final weight of 100%.
+The application registry stores:
+- Application name (also used as the pod label by the generated sample Rollout).
+- Kubernetes namespace.
+- Target Rollout resource name.
 
-## 5. Updating an existing Rollout
+The API validates these names as lowercase Kubernetes DNS labels. A registered application is therefore a reference/configuration record; registering it does not itself deploy a workload.
 
-I implemented PUT for an existing Rollout. The service reads the current resource, creates the desired spec from the incoming plan, preserves Kubernetes metadata/resourceVersion, and submits the update through Fabric8.
+## 4. Argo Rollout resource creation and updates
 
-I changed the container image and observed Argo create a new ReplicaSet. The old ReplicaSet remained available during progression, allowing Argo to retain the stable revision while the new revision was evaluated. I watched the controller progress through canary steps and complete the rollout.
+The rollout implementation is separated into:
+- `RolloutController`: REST endpoints.
+- `RolloutService`: orchestration, validation and persistence.
+- `RolloutResourceFactory`: constructs the Argo Rollout custom resource.
+- `ArgoRolloutClient` / `Fabric8ArgoRolloutClient`: Kubernetes operations.
+- Response and persistence types for live status, saved configuration and action history.
 
-The update endpoint can return before Argo has finished reconciling the new desired state. I therefore inspected the Rollout resource, events and pods with kubectl rather than treating the immediate HTTP response as proof that deployment had completed.
+The backend creates `argoproj.io/v1alpha1` Rollout resources. For updates, it reads the existing resource and retains Kubernetes metadata, including the resource version, before submitting the desired spec. This avoids treating an update as a blind replacement.
 
-## 6. Pause, resume, promote and abort
+The generated pod template is intentionally minimal: one HTTP container on port 80. The project does not yet import arbitrary existing Deployments or provide a general workload authoring experience.
 
-I implemented the lifecycle operations:
+## 5. Canary strategy and lifecycle
 
-- `POST /pause`: sets `spec.paused=true`, preserving the rest of the spec and Kubernetes metadata.
-- `POST /resume`: clears the manual pause flag. It does not remove a configured timed canary pause.
-- `POST /promote`: clears Argo's current pause condition to approve the current step and continue.
-- `POST /promote/full`: sets Argo's `status.promoteFull` flag to skip remaining canary steps and fully promote the revision.
-- `POST /abort`: sets Argo's abort status flag and asks the controller to stop the update and return to the stable revision.
+The canary plan accepts a container image, replica count and ordered steps. Validation requires strictly increasing weights, a final weight of 100%, and pause durations within the request bounds.
 
-I tested manual pause and resume against a live rollout with timed canary pauses. I observed the manual pause flag being set and cleared, and Argo continuing after resume while respecting the remaining timed pause.
+The lifecycle API supports:
+- Pause and resume through the Rollout spec's manual pause flag.
+- Normal promotion to approve the current paused step.
+- Full promotion to skip remaining canary steps.
+- Abort of the candidate revision.
+- Retry, restricted to a Rollout whose status is marked aborted.
 
-I also tested normal promotion, full promotion and abort against Minikube. Normal promotion advanced beyond the current canary pause; full promotion skipped the remaining steps and reached a completed/healthy rollout. For abort, I started a new candidate revision and aborted it while paused. Argo marked the rollout aborted/degraded, scaled down the candidate ReplicaSet, and left both pods from the stable revision running. The Degraded phase represented the aborted rollout, not loss of availability of the stable application.
+During manual verification in Minikube, canary progression, pause/resume, normal promotion, full promotion and abort were exercised. An aborted rollout can report a Degraded phase while the stable ReplicaSet remains available; the phase describes the rollout outcome, not necessarily an outage of the stable application.
 
-I deliberately used an invalid image tag during testing to observe a failed candidate, then used a known-good image to exercise abort. This helped me distinguish candidate failure, stable ReplicaSet retention and explicit abort behaviour.
+The API request is not synchronous with controller completion. The controller reconciles the accepted resource update after the API call returns.
 
-## 7. Automated backend tests
+## 6. Traefik HTTP traffic routing
 
-I ran `mvn clean verify` from the backend directory after implementing the lifecycle operations. The backend test suite passed with 12 tests covering application service behaviour, Rollout resource construction, canary validation and rollout service lifecycle operations. Mockito emitted a dynamic-agent warning during tests; it did not cause the build to fail.
+The canary resource factory references stable and canary Services and a TraefikService named from the Rollout name. The sample manifests under `deploy/traffic-routing/` define the four sample Services (stable, canary, active and preview) and a Traefik IngressRoute/weighted TraefikService.
 
-## 8. Operator dashboard
+The local routing guide documents Traefik v3 installation, manifest application and a Minikube access path. For meaningful traffic verification, the stable and candidate application versions must return distinguishable responses. Request distribution should be measured through the same Traefik endpoint over a sufficiently large sample; replica counts are not evidence of HTTP request percentages.
 
-I added a React + TypeScript dashboard under `frontend/`, built with Vite. It uses the existing Spring Boot REST API through Vite's development proxy.
+This integration is specific to the sample workload and requires the external Traefik CRDs/provider. It is not a generic ingress abstraction.
 
-The dashboard provides:
-- Application registry and application registration.
-- Creation and editing of canary rollout plans.
-- Live rollout phase, controller message, replica counts, stable/current ReplicaSet identifiers and recent conditions.
-- Five-second polling of the selected Rollout.
-- Pause, resume, promote-one-step, promote-full and abort controls.
-- Explicit confirmation before aborting a rollout.
+## 7. Blue-green strategy
 
-The dashboard reads API data backed by Kubernetes and sends commands to the existing backend endpoints; it does not simulate rollout state. It labels the replica-based canary limitation rather than presenting the configured weights as request-traffic splitting.
+Blue-green was added alongside canary. The resource factory configures:
+- An active Service and a preview Service derived from the Rollout name.
+- Automatic promotion disabled.
+- Preview replicas equal to the desired replica count.
 
-## 9. Current scope and remaining work
+The operator explicitly promotes the preview revision. The Services must exist before creating the Rollout; the control plane currently references them but does not provision them. The sample active/preview Services are included in the shared payments Services manifest.
 
-Implemented:
+## 8. Persistence and operator history
+
+The last submitted rollout plan is persisted separately from the live Kubernetes Rollout. This allows the dashboard to recover image, replica count, strategy and canary steps when reopening the configuration form.
+
+Lifecycle actions are recorded with the action name and the returned phase/message. The history endpoint returns recent action records for an application. It is an operator action log, not a complete stream of all Kubernetes or Argo controller events.
+
+## 9. Frontend dashboard and refactor
+
+The dashboard is implemented with React, TypeScript and Vite. It calls the Spring Boot API and polls the selected Rollout approximately every five seconds.
+
+The operator experience includes:
+- Application registration and selection.
+- Live rollout overview and replica/status information.
+- Strategy-aware create/edit form for canary and blue-green.
+- Pause, resume, promote, promote-full, abort and retry actions.
+- Saved configuration recovery and action history.
+
+The frontend was subsequently refactored from a large application component into smaller feature-oriented components, custom hooks, shared types and utilities. The main areas are applications, rollouts, forms, history, layout and common UI. Vitest and Testing Library provide automated frontend tests for components/hooks/utilities.
+
+## 10. Verification commands
+
+Backend, from `backend/`:
+
+```bash
+mvn clean verify
+```
+
+Frontend, from `frontend/`:
+
+```bash
+npm ci
+npm run format:check
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+The above are the intended local quality checks. Run them against the current checkout before a release or interview demo and use their actual output as the final verification record.
+
+## 11. Current implementation status
+
 - [x] PostgreSQL-backed application registry.
-- [x] Fabric8 Kubernetes API integration.
+- [x] Fabric8 integration with the Kubernetes API.
 - [x] Create, read and update Argo Rollout custom resources.
-- [x] Canary-plan validation.
-- [x] Pause, resume, normal promote, promote-full and abort.
-- [x] Backend unit tests.
-- [x] Live Minikube verification of canary progression, pause/resume, promotion, full promotion and abort.
-- [x] React + TypeScript operator dashboard wired to the backend API.
-- [x] Application registration and rollout plan management in the dashboard.
+- [x] Canary strategy and request validation.
+- [x] Traefik traffic-routing resource references and sample manifests.
+- [x] Blue-green strategy with active/preview Service references.
+- [x] Pause, resume, promote, promote-full, abort and retry.
+- [x] Persisted rollout configuration and operator action history.
+- [x] React + TypeScript operator dashboard.
+- [x] Frontend component/hook/utility refactor.
+- [x] Backend and frontend automated test suites are part of the repository.
+- [x] Reproducible local setup and demo instructions.
 
-Remaining:
-- [ ] Run the frontend production build and exercise the dashboard locally against the backend.
-- [ ] Add a reproducible end-to-end demo walkthrough and deployment manifests.
-- [ ] Add browser-based UI tests.
-- [ ] Consider traffic-routing integration and metric analysis as a separate future increment.
+Not implemented / intentionally deferred:
+- [ ] Browser-driven end-to-end test automation.
+- [ ] Authentication and production-grade authorization.
+- [ ] Generic import/deployment of arbitrary existing workloads.
+- [ ] Automatic creation of per-application Services and ingress resources.
+- [ ] Metrics-based analysis and automated rollback policies.
+- [ ] Production deployment, secrets management and hardening.
 
-The current implementation is canary-focused. Blue-green is not implemented.
+The project is scoped as a focused operator control plane around Argo Rollouts, not a general-purpose Kubernetes deployment platform.

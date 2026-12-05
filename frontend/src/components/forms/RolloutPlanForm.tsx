@@ -92,7 +92,7 @@ export function RolloutPlanForm({
                     steps: [
                       ...plan.steps.slice(0, -1),
                       {
-                        weight: Math.min(99, (plan.steps[plan.steps.length - 1]?.weight || 0) + 10),
+                        weight: Math.min(99, (plan.steps[plan.steps.length - 2]?.weight || 0) + 10),
                         pauseSeconds: 30,
                       },
                       plan.steps[plan.steps.length - 1] || { weight: 100, pauseSeconds: 30 },
